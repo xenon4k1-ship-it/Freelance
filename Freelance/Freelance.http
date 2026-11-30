@@ -1,0 +1,128 @@
+@baseUrl = http://localhost:5080
+@customerId = 1
+@contractorId = 2
+@secondContractorId = 3
+@administratorId = 4
+@categoryId = 1
+@projectId = 1
+@responseId = 1
+@secondResponseId = 2
+@closeProjectId = 2
+@deadline = 2099-12-31
+
+### Категории (200)
+GET {{baseUrl}}/api/categories
+
+### Публикация проекта (201). Скопируйте id из ответа в projectId выше.
+POST {{baseUrl}}/api/projects
+X-Demo-User-Id: {{customerId}}
+Content-Type: application/json
+
+{
+  "title": "Сайт-портфолио",
+  "description": "Сверстать адаптивную страницу по макету.",
+  "budget": 25000.00,
+  "deadline": "{{deadline}}",
+  "categoryId": {{categoryId}}
+}
+
+### Открытые проекты (200)
+GET {{baseUrl}}/api/projects
+
+### Карточка проекта (200)
+GET {{baseUrl}}/api/projects/{{projectId}}
+
+### Отклик (201, при повторе 409)
+POST {{baseUrl}}/api/projects/{{projectId}}/responses
+X-Demo-User-Id: {{contractorId}}
+Content-Type: application/json
+
+{
+  "comment": "Готов сверстать страницу и проверить её на мобильных устройствах.",
+  "proposedDeadline": "{{deadline}}"
+}
+
+### Отклики проекта от имени владельца (200)
+GET {{baseUrl}}/api/projects/{{projectId}}/responses
+X-Demo-User-Id: {{customerId}}
+
+### Попытка исполнителя просмотреть чужие отклики (403)
+GET {{baseUrl}}/api/projects/{{projectId}}/responses
+X-Demo-User-Id: {{contractorId}}
+
+### Отклик второго исполнителя (201). Скопируйте id из ответа в secondResponseId.
+POST {{baseUrl}}/api/projects/{{projectId}}/responses
+X-Demo-User-Id: {{secondContractorId}}
+Content-Type: application/json
+
+{
+  "comment": "Могу сверстать страницу и подготовить инструкцию по запуску.",
+  "proposedDeadline": "{{deadline}}"
+}
+
+### Выбор первого отклика (200, AwaitingConfirmation). Укажите его id в responseId.
+POST {{baseUrl}}/api/projects/{{projectId}}/responses/{{responseId}}/select
+X-Demo-User-Id: {{customerId}}
+
+### Свои проекты первого исполнителя (200, содержит приглашение)
+GET {{baseUrl}}/api/projects/mine
+X-Demo-User-Id: {{contractorId}}
+
+### Отказ первого кандидата (200, Open)
+POST {{baseUrl}}/api/projects/{{projectId}}/decline
+X-Demo-User-Id: {{contractorId}}
+
+### Выбор второго отклика (200, AwaitingConfirmation)
+POST {{baseUrl}}/api/projects/{{projectId}}/responses/{{secondResponseId}}/select
+X-Demo-User-Id: {{customerId}}
+
+### Подтверждение второго кандидата (200, InProgress)
+POST {{baseUrl}}/api/projects/{{projectId}}/confirm
+X-Demo-User-Id: {{secondContractorId}}
+
+### Сдача результата (200, UnderReview)
+POST {{baseUrl}}/api/projects/{{projectId}}/submit
+X-Demo-User-Id: {{secondContractorId}}
+Content-Type: application/json
+
+{
+  "result": "Страница свёрстана. В проекте есть инструкция по локальному запуску."
+}
+
+### История результатов для владельца (200)
+GET {{baseUrl}}/api/projects/{{projectId}}/submissions
+X-Demo-User-Id: {{customerId}}
+
+### Возврат на доработку (200, InProgress)
+POST {{baseUrl}}/api/projects/{{projectId}}/request-revision
+X-Demo-User-Id: {{customerId}}
+Content-Type: application/json
+
+{
+  "comment": "Проверьте отображение навигации на узком экране."
+}
+
+### Сдача доработанного результата (200, UnderReview)
+POST {{baseUrl}}/api/projects/{{projectId}}/submit
+X-Demo-User-Id: {{secondContractorId}}
+Content-Type: application/json
+
+{
+  "result": "Исправлено отображение навигации на узких экранах."
+}
+
+### Приёмка (200, Completed)
+POST {{baseUrl}}/api/projects/{{projectId}}/accept
+X-Demo-User-Id: {{customerId}}
+
+### Закрытие владельцем (200, Closed). Опубликуйте отдельный проект и укажите closeProjectId.
+POST {{baseUrl}}/api/projects/{{closeProjectId}}/close
+X-Demo-User-Id: {{customerId}}
+
+### Закрытие администратором (200, Closed). Укажите ID другого незавершённого проекта.
+POST {{baseUrl}}/api/projects/{{closeProjectId}}/close
+X-Demo-User-Id: {{administratorId}}
+
+### Проекты для модерации (200)
+GET {{baseUrl}}/api/projects/moderation
+X-Demo-User-Id: {{administratorId}}
