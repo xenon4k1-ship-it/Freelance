@@ -15,6 +15,14 @@ public sealed class ReviewProjectDto
     public string? Comment { get; init; }
 }
 
+public sealed class SubmitProjectFormDto
+{
+    [StringLength(4000)]
+    public string? Result { get; init; }
+
+    public IFormFile? File { get; init; }
+}
+
 public sealed record ProjectSubmissionDto(
     int Id,
     int ProjectId,
@@ -23,4 +31,5 @@ public sealed record ProjectSubmissionDto(
     DateTime SubmittedAt,
     ReviewStatus ReviewStatus,
     string? ReviewComment,
-    DateTime? ReviewedAt);
+    DateTime? ReviewedAt,
+    string? FileName);

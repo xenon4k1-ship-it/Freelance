@@ -1,21 +1,53 @@
 @baseUrl = http://localhost:5080
-@customerId = 1
-@contractorId = 2
-@secondContractorId = 3
-@administratorId = 4
+@customerCookies = Freelance.Session=<session>; Freelance.Antiforgery=<antiforgery>
+@customerCsrf = <csrf>
+@contractorCookies = Freelance.Session=<session>; Freelance.Antiforgery=<antiforgery>
+@contractorCsrf = <csrf>
+@secondContractorCookies = Freelance.Session=<session>; Freelance.Antiforgery=<antiforgery>
+@secondContractorCsrf = <csrf>
+@administratorCookies = Freelance.Session=<session>; Freelance.Antiforgery=<antiforgery>
+@administratorCsrf = <csrf>
 @categoryId = 1
 @projectId = 1
 @responseId = 1
 @secondResponseId = 2
 @closeProjectId = 2
 @deadline = 2099-12-31
+@topUpRequestId = 6d5720c9-c6ac-48be-8f4d-57ca1a9c5e87
+
+### Баланс текущего аккаунта (200)
+GET {{baseUrl}}/api/account/balance
+Cookie: {{customerCookies}}
+
+### Тестовое пополнение (204). Для новой операции замените topUpRequestId.
+POST {{baseUrl}}/api/account/balance/test-top-up
+Cookie: {{customerCookies}}
+X-CSRF-Token: {{customerCsrf}}
+Content-Type: application/json
+
+{
+  "amount": 50000.00,
+  "requestId": "{{topUpRequestId}}"
+}
+
+### Тестовый вывод (204). Для новой операции замените requestId.
+POST {{baseUrl}}/api/account/balance/test-withdrawal
+Cookie: {{customerCookies}}
+X-CSRF-Token: {{customerCsrf}}
+Content-Type: application/json
+
+{
+  "amount": 100.00,
+  "requestId": "c07edcd9-4ebe-40ef-ac28-ec0f770669cb"
+}
 
 ### Категории (200)
 GET {{baseUrl}}/api/categories
 
-### Публикация проекта (201). Скопируйте id из ответа в projectId выше.
+### Публикация проекта с резервированием бюджета (201). Скопируйте id в projectId выше.
 POST {{baseUrl}}/api/projects
-X-Demo-User-Id: {{customerId}}
+Cookie: {{customerCookies}}
+X-CSRF-Token: {{customerCsrf}}
 Content-Type: application/json
 
 {
@@ -26,6 +58,10 @@ Content-Type: application/json
   "categoryId": {{categoryId}}
 }
 
+### Мои отправленные отклики (200)
+GET {{baseUrl}}/api/projects/responses/sent
+Cookie: {{contractorCookies}}
+
 ### Открытые проекты (200)
 GET {{baseUrl}}/api/projects
 
@@ -34,7 +70,8 @@ GET {{baseUrl}}/api/projects/{{projectId}}
 
 ### Отклик (201, при повторе 409)
 POST {{baseUrl}}/api/projects/{{projectId}}/responses
-X-Demo-User-Id: {{contractorId}}
+Cookie: {{contractorCookies}}
+X-CSRF-Token: {{contractorCsrf}}
 Content-Type: application/json
 
 {
@@ -44,15 +81,18 @@ Content-Type: application/json
 
 ### Отклики проекта от имени владельца (200)
 GET {{baseUrl}}/api/projects/{{projectId}}/responses
-X-Demo-User-Id: {{customerId}}
+Cookie: {{customerCookies}}
+X-CSRF-Token: {{customerCsrf}}
 
 ### Попытка исполнителя просмотреть чужие отклики (403)
 GET {{baseUrl}}/api/projects/{{projectId}}/responses
-X-Demo-User-Id: {{contractorId}}
+Cookie: {{contractorCookies}}
+X-CSRF-Token: {{contractorCsrf}}
 
 ### Отклик второго исполнителя (201). Скопируйте id из ответа в secondResponseId.
 POST {{baseUrl}}/api/projects/{{projectId}}/responses
-X-Demo-User-Id: {{secondContractorId}}
+Cookie: {{secondContractorCookies}}
+X-CSRF-Token: {{secondContractorCsrf}}
 Content-Type: application/json
 
 {
@@ -62,27 +102,37 @@ Content-Type: application/json
 
 ### Выбор первого отклика (200, AwaitingConfirmation). Укажите его id в responseId.
 POST {{baseUrl}}/api/projects/{{projectId}}/responses/{{responseId}}/select
-X-Demo-User-Id: {{customerId}}
+Cookie: {{customerCookies}}
+X-CSRF-Token: {{customerCsrf}}
 
 ### Свои проекты первого исполнителя (200, содержит приглашение)
-GET {{baseUrl}}/api/projects/mine
-X-Demo-User-Id: {{contractorId}}
+GET {{baseUrl}}/api/projects/mine?side=contractor
+Cookie: {{contractorCookies}}
+X-CSRF-Token: {{contractorCsrf}}
+
+### Проекты, опубликованные первым исполнителем с того же аккаунта (200)
+GET {{baseUrl}}/api/projects/mine?side=customer
+Cookie: {{contractorCookies}}
 
 ### Отказ первого кандидата (200, Open)
 POST {{baseUrl}}/api/projects/{{projectId}}/decline
-X-Demo-User-Id: {{contractorId}}
+Cookie: {{contractorCookies}}
+X-CSRF-Token: {{contractorCsrf}}
 
 ### Выбор второго отклика (200, AwaitingConfirmation)
 POST {{baseUrl}}/api/projects/{{projectId}}/responses/{{secondResponseId}}/select
-X-Demo-User-Id: {{customerId}}
+Cookie: {{customerCookies}}
+X-CSRF-Token: {{customerCsrf}}
 
 ### Подтверждение второго кандидата (200, InProgress)
 POST {{baseUrl}}/api/projects/{{projectId}}/confirm
-X-Demo-User-Id: {{secondContractorId}}
+Cookie: {{secondContractorCookies}}
+X-CSRF-Token: {{secondContractorCsrf}}
 
 ### Сдача результата (200, UnderReview)
 POST {{baseUrl}}/api/projects/{{projectId}}/submit
-X-Demo-User-Id: {{secondContractorId}}
+Cookie: {{secondContractorCookies}}
+X-CSRF-Token: {{secondContractorCsrf}}
 Content-Type: application/json
 
 {
@@ -91,11 +141,13 @@ Content-Type: application/json
 
 ### История результатов для владельца (200)
 GET {{baseUrl}}/api/projects/{{projectId}}/submissions
-X-Demo-User-Id: {{customerId}}
+Cookie: {{customerCookies}}
+X-CSRF-Token: {{customerCsrf}}
 
 ### Возврат на доработку (200, InProgress)
 POST {{baseUrl}}/api/projects/{{projectId}}/request-revision
-X-Demo-User-Id: {{customerId}}
+Cookie: {{customerCookies}}
+X-CSRF-Token: {{customerCsrf}}
 Content-Type: application/json
 
 {
@@ -104,7 +156,8 @@ Content-Type: application/json
 
 ### Сдача доработанного результата (200, UnderReview)
 POST {{baseUrl}}/api/projects/{{projectId}}/submit
-X-Demo-User-Id: {{secondContractorId}}
+Cookie: {{secondContractorCookies}}
+X-CSRF-Token: {{secondContractorCsrf}}
 Content-Type: application/json
 
 {
@@ -113,16 +166,20 @@ Content-Type: application/json
 
 ### Приёмка (200, Completed)
 POST {{baseUrl}}/api/projects/{{projectId}}/accept
-X-Demo-User-Id: {{customerId}}
+Cookie: {{customerCookies}}
+X-CSRF-Token: {{customerCsrf}}
 
 ### Закрытие владельцем (200, Closed). Опубликуйте отдельный проект и укажите closeProjectId.
 POST {{baseUrl}}/api/projects/{{closeProjectId}}/close
-X-Demo-User-Id: {{customerId}}
+Cookie: {{customerCookies}}
+X-CSRF-Token: {{customerCsrf}}
 
 ### Закрытие администратором (200, Closed). Укажите ID другого незавершённого проекта.
 POST {{baseUrl}}/api/projects/{{closeProjectId}}/close
-X-Demo-User-Id: {{administratorId}}
+Cookie: {{administratorCookies}}
+X-CSRF-Token: {{administratorCsrf}}
 
 ### Проекты для модерации (200)
 GET {{baseUrl}}/api/projects/moderation
-X-Demo-User-Id: {{administratorId}}
+Cookie: {{administratorCookies}}
+X-CSRF-Token: {{administratorCsrf}}

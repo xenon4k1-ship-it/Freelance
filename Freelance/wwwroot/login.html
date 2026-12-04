@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Вход — Фриланс</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script src="/auth.js" type="module"></script>
+</head>
+<body>
+    <header class="top">
+        <div class="shell top-inner">
+            <a class="brand" href="/">
+                <span class="brand-mark" aria-hidden="true">Ф</span>
+                <span>Фриланс</span>
+            </a>
+            <a class="top-link" href="/">К проектам</a>
+        </div>
+    </header>
+
+    <main class="shell auth-page">
+        <section class="panel auth-panel" aria-labelledby="auth-heading">
+            <h1 id="auth-heading">Вход</h1>
+            <form id="auth-form" method="post" data-action="login">
+                <label>Email <input name="email" type="email" autocomplete="username" maxlength="254" required></label>
+                <label>Пароль <input name="password" type="password" autocomplete="current-password" maxlength="128" required></label>
+                <button class="primary" type="submit" disabled>Войти</button>
+                <p id="auth-status" class="feedback" role="status"></p>
+            </form>
+            <p><a class="profile-link" href="/forgot-password.html">Забыли пароль?</a></p>
+            <p class="auth-footer">Нет аккаунта? <a href="/register.html">Зарегистрироваться</a></p>
+        </section>
+    </main>
+</body>
+</html>

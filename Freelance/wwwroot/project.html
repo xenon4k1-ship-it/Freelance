@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Проект — Фриланс</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script src="/app.js" type="module"></script>
+</head>
+<body>
+    <header class="top">
+        <div class="shell top-inner">
+            <div class="brand">
+                <span class="brand-mark" aria-hidden="true">Ф</span>
+                <span>Фриланс</span>
+            </div>
+            <div class="top-actions">
+                <nav id="account-links" class="account-links" aria-label="Аккаунт">
+                    <a href="/login.html">Войти</a>
+                    <a href="/register.html">Регистрация</a>
+                </nav>
+                <a id="profile-link" class="top-link profile-nav" href="/profile.html" hidden>Мой профиль</a>
+
+                <a id="admin-link" class="top-link profile-nav" href="/admin.html" hidden>Модерация</a>
+                <details id="notifications-panel" class="disclosure" hidden>
+                    <summary id="notifications-summary">Уведомления</summary>
+                    <div class="panel popover notifications-popover">
+                        <div class="action-buttons">
+                            <button id="refresh-notifications" class="secondary" type="button">Обновить</button>
+                            <button id="read-all-notifications" class="secondary" type="button" disabled>Отметить все прочитанными</button>
+                        </div>
+                        <p id="notifications-status" class="feedback" role="status"></p>
+                        <ul id="notification-list" class="response-list"></ul>
+                    </div>
+                </details>
+            </div>
+        </div>
+    </header>
+
+    <main class="shell workspace project-page">
+        <nav class="workspace-heading" aria-label="Навигация по проекту">
+            <a class="profile-link" id="project-back" href="/">К проектам</a>
+        </nav>
+        <p id="page-status" class="feedback" role="status"></p>
+        <section class="panel details" aria-label="Карточка проекта">
+            <p id="detail-status" class="feedback detail-message" role="status">Выберите проект из списка.</p>
+            <article id="project-detail" hidden>
+                <header class="project-overview">
+                    <div class="detail-heading">
+                        <h1 id="project-title"></h1>
+                        <span id="project-status" class="status"></span>
+                    </div>
+                    <dl id="project-facts" class="facts"></dl>
+                    <p id="project-payment" class="payment-note" hidden></p>
+                </header>
+                <section class="project-description" aria-labelledby="description-heading">
+                    <h3 id="description-heading">Задание</h3>
+                    <p id="project-description" class="description"></p>
+                </section>
+
+                <form id="response-form" class="subsection" hidden>
+                    <h3>Откликнуться</h3>
+                    <label>Комментарий <textarea name="comment" rows="3" maxlength="2000" required></textarea></label>
+                    <fieldset class="deadline-fields">
+                        <legend>Предлагаемый срок</legend>
+                        <div class="deadline-modes">
+                            <label><input name="deadlineMode" type="radio" value="days" checked> В днях</label>
+                            <label><input name="deadlineMode" type="radio" value="date"> Конкретная дата</label>
+                        </div>
+                        <label id="response-days">Дней с отправки отклика <input name="proposedDeadlineDays" type="number" min="1" max="365" value="7" required></label>
+                        <label id="response-date" hidden>Дата окончания <input name="proposedDeadline" type="date" disabled></label>
+                    </fieldset>
+                    <button class="primary" type="submit">Отправить отклик</button>
+                    <p id="response-status" class="feedback" role="status"></p>
+                </form>
+
+                <section id="received" class="subsection" aria-labelledby="received-heading" hidden>
+                    <h3 id="received-heading">Отклики</h3>
+                    <p id="received-status" class="feedback" role="status"></p>
+                    <ul id="response-list" class="response-list"></ul>
+                </section>
+
+                <section id="invitation" class="subsection" aria-labelledby="invitation-heading" hidden>
+                    <h3 id="invitation-heading">Заказчик выбрал вас</h3>
+                    <div class="action-buttons">
+                        <button id="confirm-project" class="primary" type="button">Подтвердить участие</button>
+                        <button id="decline-project" class="secondary" type="button">Отказаться</button>
+                    </div>
+                </section>
+
+                <section id="submissions" class="subsection" aria-labelledby="submissions-heading" hidden>
+                    <h3 id="submissions-heading">Результаты работы</h3>
+                    <p id="submissions-status" class="feedback" role="status"></p>
+                    <ul id="submission-list" class="response-list"></ul>
+                </section>
+
+                <form id="submission-form" class="subsection" hidden>
+                    <h3>Сдать работу</h3>
+                    <label>Описание результата или ссылка <textarea name="result" rows="3" maxlength="4000"></textarea></label>
+                    <label>Файл результата (до 5 МБ) <input name="file" type="file"></label>
+                    <button class="primary" type="submit">Отправить на проверку</button>
+                </form>
+
+                <form id="review-form" class="subsection review-box" hidden>
+                    <h3>Приёмка работы</h3>
+                    <p id="review-summary" class="meta"></p>
+                    <label>Замечания <textarea name="comment" rows="3" maxlength="2000"></textarea></label>
+                    <div class="action-buttons">
+                        <button class="primary" type="submit" value="accept">Принять и завершить</button>
+                        <button class="secondary" type="submit" value="request-revision">Вернуть на доработку</button>
+                    </div>
+                </form>
+
+                <form id="rating-form" class="subsection" hidden>
+                    <h3>Оценить исполнителя</h3>
+                    <label class="rating-field">Оценка
+                        <select name="rating" required>
+                            <option value="">Выберите оценку</option>
+                            <option value="5">5 — отлично</option>
+                            <option value="4">4 — хорошо</option>
+                            <option value="3">3 — удовлетворительно</option>
+                            <option value="2">2 — плохо</option>
+                            <option value="1">1 — очень плохо</option>
+                        </select>
+                    </label>
+                    <button class="secondary" type="submit">Сохранить оценку</button>
+                </form>
+
+                <section id="closure" class="subsection" hidden>
+                    <button id="close-project" class="secondary" type="button">Закрыть проект</button>
+                </section>
+                <p id="workflow-status" class="feedback" role="status"></p>
+
+                <section id="conversation" class="subsection conversation" aria-labelledby="conversation-heading" hidden>
+                    <div class="section-heading">
+                        <h3 id="conversation-heading">Переписка по проекту</h3>
+                        <button id="refresh-messages" class="secondary" type="button">Обновить</button>
+                    </div>
+                    <button id="earlier-messages" class="secondary" type="button" hidden>Показать предыдущие</button>
+                    <ol id="message-list" class="message-list"></ol>
+                    <p id="message-status" class="feedback" role="status"></p>
+                    <form id="message-form">
+                        <label>Сообщение <textarea name="text" rows="2" maxlength="2000" required></textarea></label>
+                        <button class="primary" type="submit">Отправить сообщение</button>
+                    </form>
+                </section>
+            </article>
+        </section>
+    </main>
+    <dialog id="accept-dialog" aria-labelledby="accept-heading">
+        <form method="dialog">
+            <h2 id="accept-heading">Завершить проект?</h2>
+            <p id="accept-summary"></p>
+            <div class="action-buttons">
+                <button class="secondary" value="cancel" autofocus>Вернуться</button>
+                <button class="primary" value="accept">Подтвердить приёмку</button>
+            </div>
+        </form>
+    </dialog>
+</body>
+</html>

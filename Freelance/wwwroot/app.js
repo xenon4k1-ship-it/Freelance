@@ -1,26 +1,32 @@
-"use strict";
+import { apiRequest } from "./api.js";
+import { projectUrl, formatDeadline, money as budgetFormat, statusLabels as statuses, time as timeFormat } from "./project-format.js";
 
 const byId = (id) => document.getElementById(id);
-const identity = byId("demo-user");
-const projectForm = byId("project-form");
 const responseForm = byId("response-form");
 const projectList = byId("project-list");
+const projectSearch = byId("project-search");
 const projectViews = byId("project-views");
 const submissionForm = byId("submission-form");
 const reviewForm = byId("review-form");
-const categorySelect = projectForm.elements.namedItem("categoryId");
-const projectDeadline = projectForm.elements.namedItem("deadline");
-const proposedDeadline = responseForm.elements.namedItem("proposedDeadline");
-const dateFormat = new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium", timeZone: "UTC" });
-const timeFormat = new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium", timeStyle: "short" });
-const budgetFormat = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 });
-const statuses = {
-    Open: "Открыт",
-    AwaitingConfirmation: "Ожидает подтверждения",
-    InProgress: "В работе",
-    UnderReview: "На проверке",
-    Completed: "Завершён",
-    Closed: "Закрыт"
+const acceptDialog = byId("accept-dialog");
+const ratingForm = byId("rating-form");
+const conversation = byId("conversation");
+const messageForm = byId("message-form");
+const messageList = byId("message-list");
+const earlierMessages = byId("earlier-messages");
+const notificationsPanel = byId("notifications-panel");
+const notificationList = byId("notification-list");
+const markAllNotifications = byId("read-all-notifications");
+const proposedDeadline = responseForm?.elements.namedItem("proposedDeadline");
+const notificationMessages = {
+    ResponseReceived: "Получен новый отклик",
+    CandidateSelected: "Заказчик выбрал вас",
+    ParticipationConfirmed: "Исполнитель подтвердил участие",
+    ParticipationDeclined: "Кандидат отказался от участия",
+    WorkSubmitted: "Работа отправлена на проверку",
+    RevisionRequested: "Работа возвращена на доработку",
+    WorkAccepted: "Заказчик принял работу",
+    ProjectClosed: "Проект закрыт"
 };
 const reviewStatuses = {
     Pending: "На проверке",
@@ -30,22 +36,37 @@ const reviewStatuses = {
 };
 const views = {
     open: { path: "/api/projects", title: "Открытые проекты", empty: "Пока нет открытых проектов." },
-    mine: { path: "/api/projects/mine", title: "Мои проекты", empty: "У вас пока нет проектов в этом списке." },
-    moderation: { path: "/api/projects/moderation", title: "Проекты для модерации", empty: "Пока нет проектов для просмотра." }
+    customer: { path: "/api/projects/mine?side=customer", title: "Мои проекты как заказчика", empty: "Вы ещё не публиковали проекты." },
+    contractor: { path: "/api/projects/mine?side=contractor", title: "Мои проекты как исполнителя", empty: "Пока нет приглашений и назначенных проектов." },
 };
 const today = new Date().toISOString().slice(0, 10);
-const requestTimeoutMs = 10000;
 
 let categories = new Map();
+let loadedProjects = null;
+const knownNames = new Map();
+let account = null;
+let csrfToken = "";
 let selectedProjectId = null;
-let selectedProject = null;
 let projectView = "open";
 let detailVersion = 0;
 let listVersion = 0;
 let workflowBusy = false;
+let notificationsVersion = 0;
+let messagesVersion = 0;
+let oldestMessageId;
 
-projectDeadline.min = today;
-proposedDeadline.min = today;
+if (proposedDeadline) proposedDeadline.min = today;
+function updateResponseDeadlineMode() {
+    const days = responseForm.elements.deadlineMode.value === "days";
+    byId("response-days").hidden = !days;
+    byId("response-date").hidden = days;
+    responseForm.elements.proposedDeadlineDays.disabled = !days;
+    proposedDeadline.disabled = days;
+    proposedDeadline.required = !days;
+}
+for (const choice of (responseForm?.elements.deadlineMode ?? [])) {
+    choice.addEventListener("change", updateResponseDeadlineMode);
+}
 
 function feedback(id, message, isError = false) {
     const element = byId(id);
@@ -62,121 +83,44 @@ function textElement(tag, text, className) {
     return element;
 }
 
-async function request(path, { user, body, method = body === undefined ? "GET" : "POST" } = {}) {
-    const headers = {};
-    if (user) {
-        headers["X-Demo-User-Id"] = user;
-    }
-    if (body) {
-        headers["Content-Type"] = "application/json";
-    }
-
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), requestTimeoutMs);
-    let response;
-    let content;
-    try {
-        response = await fetch(path, {
-            method,
-            headers,
-            body: body ? JSON.stringify(body) : undefined,
-            signal: controller.signal
-        });
-        content = await response.text();
-    } catch {
-        const message = controller.signal.aborted
-            ? "Сервер не ответил за 10 секунд."
-            : "Не удалось связаться с сервером.";
-        const hint = method === "POST"
-            ? " Проверьте, успели ли сохраниться данные, прежде чем отправлять повторно."
-            : " Проверьте, запущен ли «Фриланс» в Visual Studio, и обновите страницу.";
-        throw new Error(message + hint);
-    } finally {
-        clearTimeout(timeout);
-    }
-
-    let data = null;
-    try {
-        data = JSON.parse(content);
-    } catch {
-        if (response.ok) {
-            throw new Error("Сервер вернул ответ в неожиданном формате.");
-        }
-    }
-    if (!response.ok) {
-        const validation = Object.values(data?.errors ?? {}).flat().join(" ");
-        const message = validation || data?.detail || data?.title || "Запрос не выполнен.";
-        throw new Error(`${response.status} · ${message}`);
-    }
-    return data;
-}
-
-function formatDate(value) {
-    return dateFormat.format(new Date(`${value}T00:00:00Z`));
+function request(path, { body, method = body === undefined ? "GET" : "POST" } = {}) {
+    return apiRequest(path, { method, body, csrfToken: method === "GET" ? undefined : csrfToken });
 }
 
 function userName(id) {
-    const option = Array.from(identity.options).find((item) => Number(item.value) === id);
-    return option?.textContent.split(" · ")[0] ?? `Пользователь №${id}`;
-}
-
-function isContractor(user) {
-    return user === "2" || user === "3";
-}
-
-function isParticipant(project, user) {
-    return Number(user) === project.customerId ||
-        Number(user) === project.candidateId || Number(user) === project.contractorId;
+    if (account?.id === id) {
+        return account.name;
+    }
+    return knownNames.get(id) ?? `Пользователь №${id}`;
 }
 
 function chooseView(view) {
     projectView = view;
     byId("projects-heading").textContent = views[view].title;
+    const user = account;
+    projectViews.hidden = !user;
     for (const button of projectViews.querySelectorAll("button")) {
         const key = button.dataset.view;
-        button.hidden = (key === "mine" && !["1", "2", "3"].includes(identity.value)) ||
-            (key === "moderation" && identity.value !== "4");
+        button.hidden = key !== "open" && user?.role !== "Member";
         button.setAttribute("aria-pressed", String(key === view));
-    }
-}
-
-function updateSelectedButton() {
-    for (const button of projectList.querySelectorAll("button")) {
-        if (Number(button.dataset.id) === selectedProjectId) {
-            button.setAttribute("aria-current", "true");
-        } else {
-            button.removeAttribute("aria-current");
-        }
     }
 }
 
 async function loadProjects() {
     const version = ++listVersion;
     const view = views[projectView];
-    const user = projectView === "open" ? undefined : identity.value;
+    loadedProjects = null;
+    projectSearch.disabled = true;
     projectList.replaceChildren();
     feedback("list-status", "Загрузка…");
     try {
-        const projects = await request(view.path, { user });
+        const projects = await request(view.path);
         if (version !== listVersion) {
             return;
         }
-        const items = projects.map((project) => {
-            const button = document.createElement("button");
-            button.type = "button";
-            button.dataset.id = project.id;
-            button.append(
-                textElement("strong", project.title),
-                textElement("span", `${categories.get(project.categoryId) ?? "Категория"} · ${budgetFormat.format(project.budget)} · ${statuses[project.status] ?? project.status}`, "meta")
-            );
-            button.addEventListener("click", () => loadDetails(project.id));
-            const item = document.createElement("li");
-            item.append(button);
-            return item;
-        });
-        projectList.replaceChildren(...items);
-        updateSelectedButton();
-        feedback("list-status", items.length ? "" : view.empty);
+        loadedProjects = projects;
+        projectSearch.disabled = false;
+        renderProjectList();
     } catch (error) {
         if (version === listVersion) {
             feedback("list-status", error.message, true);
@@ -184,14 +128,52 @@ async function loadProjects() {
     }
 }
 
+function renderProjectList() {
+    if (!loadedProjects) {
+        return;
+    }
+
+    const query = projectSearch.value.trim().toLocaleLowerCase("ru");
+    const items = [];
+    for (const project of loadedProjects) {
+        const category = categories.get(project.categoryId) ?? "Категория";
+        const searchableText = `${project.title} ${category}`.toLocaleLowerCase("ru");
+        if (query && !searchableText.includes(query)) {
+            continue;
+        }
+
+        const button = document.createElement("a");
+        button.href = projectUrl(project.id, projectView);
+        const meta = textElement("span", "", "meta project-meta");
+        meta.append(
+            textElement("span", category),
+            textElement("span", budgetFormat.format(project.budget)),
+            textElement("span", formatDeadline(project.deadline, project.publishedAt, account?.id))
+        );
+        if (projectView !== "open") {
+            meta.append(textElement("span", statuses[project.status] ?? project.status));
+        }
+        button.append(textElement("strong", project.title), meta);
+        const item = document.createElement("li");
+        item.append(button);
+        items.push(item);
+    }
+    projectList.replaceChildren(...items);
+    const emptyMessage = query && loadedProjects.length ? "По этому запросу ничего не найдено." : views[projectView].empty;
+    feedback("list-status", items.length ? "" : emptyMessage);
+}
+
+projectSearch?.addEventListener("input", renderProjectList);
+
 function renderProject(project) {
     byId("project-title").textContent = project.title;
     byId("project-status").textContent = statuses[project.status] ?? project.status;
+    byId("project-status").dataset.state = project.status;
     byId("project-description").textContent = project.description;
     const facts = [
         ["Категория", categories.get(project.categoryId) ?? String(project.categoryId)],
         ["Бюджет", budgetFormat.format(project.budget)],
-        ["Срок", formatDate(project.deadline)]
+        ["Срок", formatDeadline(project.deadline, project.publishedAt, account?.id)]
     ];
     if (project.candidateId) {
         facts.push(["Кандидат", userName(project.candidateId)]);
@@ -199,28 +181,46 @@ function renderProject(project) {
     if (project.contractorId) {
         facts.push(["Исполнитель", userName(project.contractorId)]);
     }
+    if (project.rating !== null && project.rating !== undefined) {
+        facts.push(["Оценка работы", `${project.rating} из 5`]);
+    }
     byId("project-facts").replaceChildren(...facts.map(([label, value]) => {
         const fact = document.createElement("div");
+        if (label === "Бюджет") {
+            fact.className = "project-budget";
+        }
         fact.append(textElement("dt", label), textElement("dd", value));
         return fact;
     }));
     byId("project-detail").hidden = false;
 }
 
-async function loadResponses(project, user, version) {
+async function loadResponses(project, version) {
     const list = byId("response-list");
     list.replaceChildren();
     feedback("received-status", "Загрузка…");
     try {
-        const responses = await request(`/api/projects/${project.id}/responses`, { user });
+        const responses = await request(`/api/projects/${project.id}/responses`);
         if (version !== detailVersion) {
             return;
         }
+        for (const response of responses) {
+            knownNames.set(response.contractorId, response.contractorName);
+        }
+        renderProject(project);
         list.replaceChildren(...responses.map((response) => {
             const item = document.createElement("li");
+            const heading = document.createElement("div");
+            heading.className = "response-heading";
+            const profile = textElement("a", userName(response.contractorId), "response-author");
+            profile.href = `/contractor.html?id=${response.contractorId}`;
+            profile.target = "_blank";
+            profile.rel = "noopener";
+            profile.setAttribute("aria-label", `Открыть профиль исполнителя ${userName(response.contractorId)}`);
+            heading.append(profile, textElement("time", timeFormat.format(new Date(response.submittedAt)), "meta"));
             item.append(
-                textElement("strong", userName(response.contractorId)),
-                textElement("p", `Срок: ${formatDate(response.proposedDeadline)} · ${timeFormat.format(new Date(response.submittedAt))}`, "meta"),
+                heading,
+                textElement("p", `Предлагаемый срок ${formatDeadline(response.proposedDeadline, response.submittedAt, account?.id)}`, "meta"),
                 textElement("p", response.comment, "response-comment")
             );
             if (project.status === "Open") {
@@ -244,12 +244,12 @@ async function loadResponses(project, user, version) {
     }
 }
 
-async function loadSubmissions(id, user, version) {
+async function loadSubmissions(id, version) {
     const list = byId("submission-list");
     list.replaceChildren();
     feedback("submissions-status", "Загрузка…");
     try {
-        const submissions = await request(`/api/projects/${id}/submissions`, { user });
+        const submissions = await request(`/api/projects/${id}/submissions`);
         if (version !== detailVersion) {
             return;
         }
@@ -257,9 +257,16 @@ async function loadSubmissions(id, user, version) {
             const item = document.createElement("li");
             item.append(
                 textElement("strong", reviewStatuses[submission.reviewStatus] ?? submission.reviewStatus),
-                textElement("p", timeFormat.format(new Date(submission.submittedAt)), "meta"),
-                textElement("p", submission.result, "response-comment")
+                textElement("p", timeFormat.format(new Date(submission.submittedAt)), "meta")
             );
+            if (submission.result) {
+                item.append(textElement("p", submission.result, "response-comment"));
+            }
+            if (submission.fileName) {
+                const file = textElement("a", `Скачать ${submission.fileName}`, "profile-link attachment-link");
+                file.href = `/api/projects/${id}/submissions/${submission.id}/file`;
+                item.append(file);
+            }
             if (submission.reviewComment) {
                 item.append(textElement("p", `Замечания: ${submission.reviewComment}`, "response-comment"));
             }
@@ -273,44 +280,148 @@ async function loadSubmissions(id, user, version) {
     }
 }
 
+function resetMessages() {
+    oldestMessageId = undefined;
+    earlierMessages.hidden = true;
+    messageList.replaceChildren();
+    messageForm.reset();
+    feedback("message-status", "");
+}
+
+function renderMessage(message) {
+    const item = document.createElement("li");
+    item.className = message.senderId === account.id ? "message-own" : "message-other";
+    const header = document.createElement("div");
+    header.className = "response-heading";
+    const date = textElement("time", timeFormat.format(new Date(message.sentAt)), "meta");
+    date.dateTime = message.sentAt;
+    header.append(textElement("strong", message.senderId === account.id ? "Вы" : message.senderName), date);
+    item.append(header, textElement("p", message.text, "response-comment"));
+    return item;
+}
+
+async function loadMessages(before) {
+    if (conversation.hidden || selectedProjectId === null) {
+        return;
+    }
+    const version = ++messagesVersion;
+    const refresh = byId("refresh-messages");
+    refresh.disabled = true;
+    earlierMessages.disabled = true;
+    const query = before ? `?before=${before}` : "";
+    try {
+        const page = await request(`/api/projects/${selectedProjectId}/messages${query}`);
+        if (version !== messagesVersion) {
+            return;
+        }
+        const rows = page.messages.map(renderMessage);
+        if (before) {
+            messageList.prepend(...rows);
+        } else {
+            messageList.replaceChildren(...rows);
+            messageList.scrollTop = messageList.scrollHeight;
+        }
+        oldestMessageId = page.messages[0]?.id ?? oldestMessageId;
+        earlierMessages.hidden = !page.hasEarlier;
+        feedback("message-status", messageList.children.length ? "" : "Сообщений пока нет.");
+    } catch (error) {
+        if (version === messagesVersion) {
+            feedback("message-status", error.message, true);
+        }
+    } finally {
+        if (version === messagesVersion) {
+            refresh.disabled = false;
+            earlierMessages.disabled = false;
+        }
+    }
+}
+
+byId("refresh-messages")?.addEventListener("click", () => loadMessages());
+earlierMessages?.addEventListener("click", () => loadMessages(oldestMessageId));
+messageForm?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const version = detailVersion;
+    const button = event.submitter;
+    const text = messageForm.elements.namedItem("text").value.trim();
+    if (!text || selectedProjectId === null) {
+        feedback("message-status", "Введите сообщение.", true);
+        return;
+    }
+    button.disabled = true;
+    try {
+        await request(`/api/projects/${selectedProjectId}/messages`, { body: { text } });
+        if (version === detailVersion) {
+            messageForm.reset();
+            await loadMessages();
+        }
+    } catch (error) {
+        if (version === detailVersion) {
+            feedback("message-status", error.message, true);
+        }
+    } finally {
+        button.disabled = false;
+    }
+});
+
 async function loadDetails(id) {
     selectedProjectId = id;
     const version = ++detailVersion;
-    const user = identity.value;
-    updateSelectedButton();
+    ++messagesVersion;
+    const user = account;
     byId("project-detail").hidden = true;
     feedback("detail-status", "Загрузка…");
     try {
-        const project = await request(`/api/projects/${id}`, { user });
+        const project = await request(`/api/projects/${id}`);
         if (version !== detailVersion) {
             return;
         }
 
-        selectedProject = project;
+        document.title = project.title + " — Фриланс";
         renderProject(project);
         feedback("detail-status", "");
-        responseForm.hidden = !(isContractor(user) && project.status === "Open");
+        const member = user?.role === "Member";
+        const ownsProject = member && user.id === project.customerId;
+        const assigned = member && user.id === project.contractorId;
+        const payment = byId("project-payment");
+        const paymentLabels = {
+            Reserved: "Бюджет зарезервирован до приёмки.",
+            Paid: "Бюджет зачислен исполнителю.",
+            Refunded: "Бюджет возвращён заказчику."
+        };
+        payment.textContent = paymentLabels[project.paymentStatus] ?? "";
+        payment.hidden = !(ownsProject || assigned || user?.role === "Administrator") || !payment.textContent;
+        responseForm.hidden = !(member && !ownsProject && project.status === "Open");
         responseForm.reset();
+        updateResponseDeadlineMode();
         proposedDeadline.value = project.deadline < today ? today : project.deadline;
         feedback("response-status", "");
         feedback("workflow-status", "");
-        const ownsProject = user === "1" && Number(user) === project.customerId;
-        const assigned = isContractor(user) && Number(user) === project.contractorId;
         const canReadSubmissions = !!project.contractorId && (ownsProject || assigned);
         byId("received").hidden = !ownsProject;
-        byId("invitation").hidden = !(isContractor(user) && Number(user) === project.candidateId &&
+        byId("invitation").hidden = !(member && user.id === project.candidateId &&
             project.status === "AwaitingConfirmation");
         byId("submissions").hidden = !canReadSubmissions;
         submissionForm.hidden = !(assigned && project.status === "InProgress");
         reviewForm.hidden = !(ownsProject && project.status === "UnderReview");
+        const reviewSummary = project.paymentStatus === "Reserved"
+            ? `После приёмки ${budgetFormat.format(project.budget)} будет зачислено исполнителю.`
+            : "Приёмка переведёт проект в статус «Завершён».";
+        byId("review-summary").textContent = reviewSummary;
+        byId("accept-summary").textContent = reviewSummary;
+        ratingForm.hidden = !(ownsProject && project.contractorId && project.status === "Completed" && !project.rating);
+        ratingForm.reset();
+        conversation.hidden = !canReadSubmissions;
+        messageForm.hidden = !["InProgress", "UnderReview"].includes(project.status);
+        resetMessages();
         byId("closure").hidden = !((ownsProject && project.status === "Open") ||
-            (user === "4" && !["Completed", "Closed"].includes(project.status)));
+            (user?.role === "Administrator" && !["Completed", "Closed"].includes(project.status)));
         submissionForm.reset();
         reviewForm.reset();
 
         await Promise.all([
-            ownsProject ? loadResponses(project, user, version) : null,
-            canReadSubmissions ? loadSubmissions(id, user, version) : null
+            ownsProject ? loadResponses(project, version) : null,
+            canReadSubmissions ? loadSubmissions(id, version) : null,
+            canReadSubmissions ? loadMessages() : null
         ]);
     } catch (error) {
         if (version === detailVersion) {
@@ -319,27 +430,7 @@ async function loadDetails(id) {
     }
 }
 
-identity.addEventListener("change", () => {
-    const user = identity.value;
-    byId("publish").hidden = user !== "1";
-    const hasNonOpenProject = selectedProject && selectedProject.status !== "Open" && isParticipant(selectedProject, user);
-    const keepOwnView = (user === "1" || isContractor(user)) && projectView === "mine";
-    chooseView(user === "4" ? "moderation" : (hasNonOpenProject || keepOwnView ? "mine" : "open"));
-    loadProjects();
-    if (selectedProject && selectedProject.status !== "Open" && !hasNonOpenProject && user !== "4") {
-        selectedProjectId = null;
-        selectedProject = null;
-        ++detailVersion;
-        byId("project-detail").hidden = true;
-        feedback("detail-status", "Выберите проект из списка.");
-        return;
-    }
-    if (selectedProjectId !== null) {
-        loadDetails(selectedProjectId);
-    }
-});
-
-projectViews.addEventListener("click", (event) => {
+projectViews?.addEventListener("click", (event) => {
     const view = event.target.dataset.view;
     if (view && projectView !== view) {
         chooseView(view);
@@ -353,20 +444,15 @@ async function changeProject(command, successMessage, button, body) {
     }
     const id = selectedProjectId;
     const version = detailVersion;
-    const user = identity.value;
     workflowBusy = true;
     button.disabled = true;
     feedback("workflow-status", "Сохраняем изменения…");
     try {
-        const project = await request(`/api/projects/${id}/${command}`, { user, body, method: "POST" });
+        await request(`/api/projects/${id}/${command}`, { body, method: "POST" });
         if (version !== detailVersion) {
-            await loadProjects();
             return;
         }
-        if (user !== "4") {
-            chooseView(project.status === "Open" ? "open" : "mine");
-        }
-        await Promise.all([loadProjects(), loadDetails(id)]);
+        await loadDetails(id);
         if (detailVersion === version + 1) {
             feedback("workflow-status", successMessage);
         }
@@ -380,29 +466,34 @@ async function changeProject(command, successMessage, button, body) {
     }
 }
 
-byId("confirm-project").addEventListener("click", (event) =>
+byId("confirm-project")?.addEventListener("click", (event) =>
     changeProject("confirm", "Участие подтверждено.", event.currentTarget));
-byId("decline-project").addEventListener("click", (event) =>
+byId("decline-project")?.addEventListener("click", (event) =>
     changeProject("decline", "Проект снова открыт для откликов.", event.currentTarget));
 
-byId("close-project").addEventListener("click", (event) => {
+byId("close-project")?.addEventListener("click", (event) => {
     if (window.confirm("Закрыть этот проект?")) {
         changeProject("close", "Проект закрыт.", event.currentTarget);
     }
 });
 
-submissionForm.addEventListener("submit", (event) => {
+submissionForm?.addEventListener("submit", (event) => {
     event.preventDefault();
     const result = submissionForm.elements.namedItem("result");
-    if (!result.value.trim()) {
-        feedback("workflow-status", "Укажите результат работы.", true);
-        result.focus();
+    const file = submissionForm.elements.namedItem("file").files[0];
+    if (!result.value.trim() && !file) {
+        feedback("workflow-status", "Добавьте описание результата или файл.", true);
         return;
     }
-    changeProject("submit", "Работа отправлена на проверку.", event.submitter, { result: result.value });
+    if (file && (file.size === 0 || file.size > 5 * 1024 * 1024)) {
+        feedback("workflow-status", "Укажите непустой файл размером до 5 МБ.", true);
+        return;
+    }
+    const body = file ? new FormData(submissionForm) : { result: result.value };
+    changeProject("submit", "Работа отправлена на проверку.", event.submitter, body);
 });
 
-reviewForm.addEventListener("submit", (event) => {
+reviewForm?.addEventListener("submit", (event) => {
     event.preventDefault();
     const button = event.submitter;
     const comment = reviewForm.elements.namedItem("comment");
@@ -413,41 +504,27 @@ reviewForm.addEventListener("submit", (event) => {
             return;
         }
         changeProject(button.value, "Работа возвращена на доработку.", button, { comment: comment.value });
-    } else if (window.confirm("Принять работу и завершить проект?")) {
-        changeProject(button.value, "Работа принята. Проект завершён.", button, { comment: comment.value });
+    } else {
+        acceptDialog.returnValue = "";
+        acceptDialog.showModal();
     }
 });
 
-projectForm.addEventListener("submit", async (event) => {
+acceptDialog?.addEventListener("close", () => {
+    if (acceptDialog.returnValue === "accept") {
+        const button = reviewForm.querySelector('button[value="accept"]');
+        const comment = reviewForm.elements.namedItem("comment").value;
+        changeProject("accept", "Работа принята. Проект завершён.", button, { comment });
+    }
+});
+
+ratingForm?.addEventListener("submit", (event) => {
     event.preventDefault();
-    const user = identity.value;
-    const values = new FormData(projectForm);
-    const button = projectForm.querySelector("button");
-    button.disabled = true;
-    feedback("publish-status", "Публикация…");
-    try {
-        const project = await request("/api/projects", {
-            user,
-            body: {
-                title: values.get("title"),
-                description: values.get("description"),
-                categoryId: Number(values.get("categoryId")),
-                budget: Number(values.get("budget")),
-                deadline: values.get("deadline")
-            }
-        });
-        projectForm.reset();
-        byId("publish").open = false;
-        feedback("publish-status", "");
-        await Promise.all([loadProjects(), loadDetails(project.id)]);
-    } catch (error) {
-        feedback("publish-status", error.message, true);
-    } finally {
-        button.disabled = false;
-    }
+    const rating = Number(ratingForm.elements.namedItem("rating").value);
+    changeProject("rating", "Оценка сохранена.", event.submitter, { rating });
 });
 
-responseForm.addEventListener("submit", async (event) => {
+responseForm?.addEventListener("submit", async (event) => {
     event.preventDefault();
     const version = detailVersion;
     const values = new FormData(responseForm);
@@ -456,10 +533,11 @@ responseForm.addEventListener("submit", async (event) => {
     feedback("response-status", "Отправка…");
     try {
         await request(`/api/projects/${selectedProjectId}/responses`, {
-            user: identity.value,
             body: {
                 comment: values.get("comment"),
-                proposedDeadline: values.get("proposedDeadline")
+                ...(values.get("deadlineMode") === "days"
+                    ? { proposedDeadlineDays: Number(values.get("proposedDeadlineDays")) }
+                    : { proposedDeadline: values.get("proposedDeadline") })
             }
         });
         if (version === detailVersion) {
@@ -475,21 +553,154 @@ responseForm.addEventListener("submit", async (event) => {
     }
 });
 
+async function loadAccount() {
+    const session = await request("/api/account/session");
+    account = session.profile;
+    csrfToken = session.csrfToken;
+    byId("profile-link").hidden = !account;
+    byId("account-links").hidden = !!account;
+    notificationsPanel.hidden = !account;
+    byId("admin-link").hidden = account?.role !== "Administrator";
+    loadNotifications();
+}
+
+function renderNotification(item) {
+    const row = document.createElement("li");
+    const actions = document.createElement("div");
+    actions.className = "action-buttons";
+    const open = textElement("a", "Открыть проект", "secondary button-link");
+    open.href = projectUrl(item.projectId);
+    actions.append(open);
+
+    if (!item.readAt) {
+        const mark = textElement("button", "Отметить прочитанным", "secondary");
+        mark.type = "button";
+        mark.addEventListener("click", () => markNotificationsRead(`${item.id}/read`, mark));
+        actions.append(mark);
+    }
+
+    row.append(
+        textElement(item.readAt ? "p" : "strong", notificationMessages[item.kind] ?? item.kind),
+        textElement("p", item.projectTitle),
+        textElement("p", timeFormat.format(new Date(item.createdAt)), "meta"),
+        actions
+    );
+    return row;
+}
+
+async function loadNotifications() {
+    const version = ++notificationsVersion;
+    if (!account) {
+        notificationsPanel.open = false;
+        notificationList.replaceChildren();
+        byId("notifications-summary").textContent = "Уведомления";
+        return;
+    }
+    try {
+        const inbox = await request("/api/notifications");
+        if (version !== notificationsVersion) {
+            return;
+        }
+        byId("notifications-summary").textContent = inbox.unreadCount
+            ? `Уведомления (${inbox.unreadCount})` : "Уведомления";
+        markAllNotifications.disabled = !inbox.unreadCount;
+        notificationList.replaceChildren(...inbox.items.map(renderNotification));
+        feedback("notifications-status", inbox.items.length ? "" : "Пока нет уведомлений.");
+    } catch (error) {
+        if (version === notificationsVersion) {
+            feedback("notifications-status", error.message, true);
+        }
+    }
+}
+
+async function markNotificationsRead(path, button) {
+    const accountId = account?.id;
+    button.disabled = true;
+    try {
+        await request(`/api/notifications/${path}`, { method: "POST" });
+        if (account?.id === accountId) {
+            await loadNotifications();
+        }
+    } catch (error) {
+        if (account?.id === accountId) {
+            feedback("notifications-status", error.message, true);
+            button.disabled = false;
+        }
+    }
+}
+
+notificationsPanel.addEventListener("toggle", () => {
+    if (notificationsPanel.open) {
+        loadNotifications();
+    }
+});
+byId("refresh-notifications").addEventListener("click", loadNotifications);
+markAllNotifications.addEventListener("click", () => markNotificationsRead("read-all", markAllNotifications));
+setInterval(() => {
+    if (account && !document.hidden) {
+        loadNotifications();
+    }
+}, 20000);
+
+document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && notificationsPanel.open && !acceptDialog.open) {
+        notificationsPanel.open = false;
+        notificationsPanel.querySelector("summary").focus();
+    }
+});
+document.addEventListener("click", (event) => {
+    if (notificationsPanel.open && !notificationsPanel.contains(event.target)) {
+        notificationsPanel.open = false;
+    }
+});
+
 async function initialize() {
-    byId("publish").hidden = identity.value !== "1";
-    chooseView(identity.value === "4" ? "moderation" : "open");
+    try {
+        await loadAccount();
+    } catch (error) {
+        feedback("page-status", error.message, true);
+    }
+    const query = new URLSearchParams(location.search);
+    const requestedView = query.get("view");
+    const memberView = account?.role === "Member" && ["customer", "contractor"].includes(requestedView);
+    if (!responseForm) {
+        const oldProject = query.get("project");
+        if (validProjectId(oldProject)) {
+            location.replace(projectUrl(oldProject, memberView ? requestedView : undefined));
+            return;
+        }
+        byId("publish").hidden = account?.role !== "Member";
+        byId("sent-link").hidden = account?.role !== "Member";
+        chooseView(memberView ? requestedView : "open");
+    } else {
+        const back = byId("project-back");
+        if (account?.role === "Administrator") {
+            back.href = "/admin.html";
+            back.textContent = "К модерации";
+        } else if (memberView) {
+            back.href = "/?view=" + requestedView;
+        }
+    }
     try {
         const data = await request("/api/categories");
         categories = new Map(data.map(({ id, name }) => [id, name]));
-        categorySelect.replaceChildren(...data.map(({ id, name }) => new Option(name, id)));
-        projectForm.querySelector("button").disabled = data.length === 0;
         if (!data.length) {
-            feedback("page-status", "Категорий пока нет. Примените миграцию в режиме Development.");
+            feedback("page-status", "Категорий пока нет. Примените миграции базы данных.");
         }
     } catch (error) {
         feedback("page-status", `Не удалось загрузить категории. ${error.message}`, true);
     }
-    await loadProjects();
+    if (!responseForm) {
+        await loadProjects();
+    } else if (validProjectId(query.get("id"))) {
+        await loadDetails(Number(query.get("id")));
+    } else {
+        feedback("detail-status", "Проект не указан.", true);
+    }
+}
+
+function validProjectId(id) {
+    return /^[1-9]\d{0,9}$/.test(id ?? "") && Number(id) <= 2147483647;
 }
 
 initialize();

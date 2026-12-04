@@ -5,114 +5,67 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Фриланс — проекты</title>
     <link rel="stylesheet" href="/styles.css">
-    <script src="/app.js" defer></script>
+    <script src="/app.js" type="module"></script>
 </head>
 <body>
     <header class="top">
         <div class="shell top-inner">
-            <h1>Фриланс</h1>
-            <label class="identity">
-                Демопользователь
-                <select id="demo-user">
-                    <option value="1">Анна · заказчик</option>
-                    <option value="2">Иван · исполнитель</option>
-                    <option value="3">Мария · исполнитель</option>
-                    <option value="4">Олег · администратор</option>
-                    <option value="">Гость</option>
-                </select>
-            </label>
+            <div class="brand">
+                <span class="brand-mark" aria-hidden="true">Ф</span>
+                <span>Фриланс</span>
+            </div>
+            <div class="top-actions">
+                <nav id="account-links" class="account-links" aria-label="Аккаунт">
+                    <a href="/login.html">Войти</a>
+                    <a href="/register.html">Регистрация</a>
+                </nav>
+                <a id="profile-link" class="top-link profile-nav" href="/profile.html" hidden>Мой профиль</a>
+
+                <a id="admin-link" class="top-link profile-nav" href="/admin.html" hidden>Модерация</a>
+                <details id="notifications-panel" class="disclosure" hidden>
+                    <summary id="notifications-summary">Уведомления</summary>
+                    <div class="panel popover notifications-popover">
+                        <div class="action-buttons">
+                            <button id="refresh-notifications" class="secondary" type="button">Обновить</button>
+                            <button id="read-all-notifications" class="secondary" type="button" disabled>Отметить все прочитанными</button>
+                        </div>
+                        <p id="notifications-status" class="feedback" role="status"></p>
+                        <ul id="notification-list" class="response-list"></ul>
+                    </div>
+                </details>
+            </div>
         </div>
     </header>
 
     <main class="shell workspace">
+        <div class="workspace-heading">
+            <h1>Проекты</h1>
+            <div class="workspace-actions">
+                <a id="sent-link" class="secondary button-link" href="/responses.html" hidden>Мои отклики</a>
+                <a id="publish" class="primary button-link" href="/project-create.html" hidden>Новый проект</a>
+            </div>
+        </div>
         <p id="page-status" class="feedback" role="status"></p>
 
-        <details id="publish" class="panel publish" hidden>
-            <summary>Новый проект</summary>
-            <form id="project-form">
-                <label>Название <input name="title" maxlength="200" required></label>
-                <label>Описание <textarea name="description" rows="3" maxlength="4000" required></textarea></label>
-                <div class="fields">
-                    <label>Категория <select name="categoryId" required></select></label>
-                    <label>Бюджет <input name="budget" type="number" min="0.01" max="9999999999.99" step="0.01" required></label>
-                    <label>Срок <input name="deadline" type="date" required></label>
-                </div>
-                <button class="primary" type="submit" disabled>Опубликовать</button>
-                <p id="publish-status" class="feedback" role="status"></p>
-            </form>
-        </details>
-
-        <div class="layout">
+        <div class="catalog-layout">
             <section class="panel projects" aria-labelledby="projects-heading">
-                <h2 id="projects-heading">Открытые проекты</h2>
-                <nav id="project-views" class="view-buttons" aria-label="Списки проектов">
-                    <button type="button" class="secondary" data-view="open" aria-pressed="true">Открытые</button>
-                    <button type="button" class="secondary" data-view="mine" aria-pressed="false" hidden>Мои проекты</button>
-                    <button type="button" class="secondary" data-view="moderation" aria-pressed="false" hidden>Модерация</button>
-                </nav>
-                <p id="list-status" class="feedback" role="status"></p>
+                <div class="catalog-header">
+                    <h2 id="projects-heading">Открытые проекты</h2>
+                    <nav id="project-views" class="view-buttons" aria-label="Списки проектов">
+                        <button type="button" class="secondary" data-view="open" aria-pressed="true">Открытые</button>
+                        <button type="button" class="secondary" data-view="customer" aria-pressed="false" hidden>Я заказчик</button>
+                        <button type="button" class="secondary" data-view="contractor" aria-pressed="false" hidden>Я исполнитель</button>
+                    </nav>
+                    <label class="catalog-search">
+                        <span class="visually-hidden">Поиск проектов</span>
+                        <input id="project-search" type="search" placeholder="Поиск по названию и категории" disabled>
+                    </label>
+                </div>
+                <p id="list-status" class="feedback catalog-message" role="status"></p>
                 <ul id="project-list" class="project-list"></ul>
             </section>
 
-            <section class="panel details" aria-label="Карточка проекта">
-                <p id="detail-status" class="feedback" role="status">Выберите проект из списка.</p>
-                <article id="project-detail" hidden>
-                    <div class="detail-heading">
-                        <h2 id="project-title"></h2>
-                        <span id="project-status" class="status"></span>
-                    </div>
-                    <dl id="project-facts" class="facts"></dl>
-                    <p id="project-description" class="description"></p>
 
-                    <form id="response-form" class="subsection" hidden>
-                        <h3>Откликнуться</h3>
-                        <label>Комментарий <textarea name="comment" rows="3" maxlength="2000" required></textarea></label>
-                        <label class="date-field">Предлагаемый срок <input name="proposedDeadline" type="date" required></label>
-                        <button class="primary" type="submit">Отправить отклик</button>
-                        <p id="response-status" class="feedback" role="status"></p>
-                    </form>
-
-                    <section id="received" class="subsection" aria-labelledby="received-heading" hidden>
-                        <h3 id="received-heading">Отклики</h3>
-                        <p id="received-status" class="feedback" role="status"></p>
-                        <ul id="response-list" class="response-list"></ul>
-                    </section>
-
-                    <section id="invitation" class="subsection" aria-labelledby="invitation-heading" hidden>
-                        <h3 id="invitation-heading">Заказчик выбрал вас</h3>
-                        <div class="action-buttons">
-                            <button id="confirm-project" class="primary" type="button">Подтвердить участие</button>
-                            <button id="decline-project" class="secondary" type="button">Отказаться</button>
-                        </div>
-                    </section>
-
-                    <section id="submissions" class="subsection" aria-labelledby="submissions-heading" hidden>
-                        <h3 id="submissions-heading">Результаты работы</h3>
-                        <p id="submissions-status" class="feedback" role="status"></p>
-                        <ul id="submission-list" class="response-list"></ul>
-                    </section>
-
-                    <form id="submission-form" class="subsection" hidden>
-                        <h3>Сдать работу</h3>
-                        <label>Текст результата или ссылка <textarea name="result" rows="3" maxlength="4000" required></textarea></label>
-                        <button class="primary" type="submit">Отправить на проверку</button>
-                    </form>
-
-                    <form id="review-form" class="subsection" hidden>
-                        <h3>Решение по работе</h3>
-                        <label>Замечания <textarea name="comment" rows="3" maxlength="2000"></textarea></label>
-                        <div class="action-buttons">
-                            <button class="primary" type="submit" value="accept">Принять работу</button>
-                            <button class="secondary" type="submit" value="request-revision">Вернуть на доработку</button>
-                        </div>
-                    </form>
-
-                    <section id="closure" class="subsection" hidden>
-                        <button id="close-project" class="secondary" type="button">Закрыть проект</button>
-                    </section>
-                    <p id="workflow-status" class="feedback" role="status"></p>
-                </article>
-            </section>
         </div>
     </main>
 </body>

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Модерация — Фриланс</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script src="/admin.js" type="module"></script>
+</head>
+<body>
+    <header class="top">
+        <div class="shell top-inner">
+            <a class="brand" href="/">Фриланс</a>
+            <a class="top-link" href="/profile.html">Мой профиль</a>
+        </div>
+    </header>
+    <main class="shell workspace admin-page">
+        <div class="workspace-heading"><h1>Модерация проектов</h1></div>
+        <p id="admin-status" class="feedback" role="status">Загрузка…</p>
+        <a id="admin-login" class="profile-link" href="/login.html" hidden>Войти в аккаунт</a>
+        <section id="admin-projects" class="panel" aria-label="Проекты для модерации" hidden>
+            <div class="catalog-header admin-filters">
+                <label>Поиск по названию <input id="admin-search" type="search"></label>
+                <label>Статус <select id="admin-filter"><option value="">Все статусы</option></select></label>
+            </div>
+            <p id="admin-empty" class="feedback catalog-message" hidden>Подходящих проектов нет.</p>
+            <ul id="admin-list" class="project-list"></ul>
+        </section>
+    </main>
+</body>
+</html>

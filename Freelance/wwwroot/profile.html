@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Мой профиль — Фриланс</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script src="/profile.js" type="module"></script>
+</head>
+<body>
+    <header class="top">
+        <div class="shell top-inner">
+            <a class="brand" href="/">
+                <span class="brand-mark" aria-hidden="true">Ф</span>
+                <span>Фриланс</span>
+            </a>
+            <a class="top-link" href="/">К проектам</a>
+        </div>
+    </header>
+    <main class="shell workspace profile-page">
+        <div class="workspace-heading">
+            <h1>Мой профиль</h1>
+            <form id="logout-form" method="post" hidden>
+                <button class="secondary" type="submit">Выйти</button>
+            </form>
+        </div>
+        <p id="page-status" class="feedback" role="status">Загрузка профиля…</p>
+        <p id="login-prompt" hidden><a class="profile-link" href="/login.html">Войти в аккаунт</a></p>
+
+        <div id="profile-content" class="profile-layout" hidden>
+            <section class="panel profile-panel" aria-labelledby="account-heading">
+                <h2 id="account-heading">Личные данные</h2>
+                <dl class="facts">
+                    <div><dt>Email</dt><dd id="profile-email"></dd></div>
+                    <div><dt>Роль</dt><dd id="profile-role"></dd></div>
+                </dl>
+                <form id="profile-form" method="post">
+                    <label>Имя <input name="name" autocomplete="name" maxlength="120" required></label>
+                    <div id="contractor-fields" class="profile-fields" hidden>
+                        <h3>Карточка исполнителя</h3>
+                        <p class="meta">Имя, описание, навыки и ссылки видны в публичной карточке.</p>
+                        <label>О себе <textarea name="bio" rows="3" maxlength="1000"></textarea></label>
+                        <label>Навыки <input name="skills" placeholder="Например, вёрстка, Figma"></label>
+                        <label>Портфолио <textarea name="portfolioLinks" rows="3" placeholder="Одна ссылка на строку, до пяти ссылок"></textarea></label>
+                    </div>
+                    <div class="profile-actions">
+                        <button class="primary" type="submit">Сохранить профиль</button>
+                        <a id="public-profile-link" class="profile-link" target="_blank" rel="noopener" hidden>Открыть мою карточку</a>
+                    </div>
+                    <p id="account-status" class="feedback" role="status"></p>
+                </form>
+
+                <section id="display-preferences" class="subsection" hidden>
+                    <label class="date-field">Отображение сроков
+                        <select id="deadline-display">
+                            <option value="date">Конкретная дата</option>
+                            <option value="days">Количество дней</option>
+                        </select>
+                    </label>
+                    <p class="meta">Сохраняется в этом браузере. Дни считаются с публикации проекта или отправки отклика.</p>
+                </section>
+                <details id="password-panel" class="subsection">
+                    <summary>Сменить пароль</summary>
+                    <form id="password-form" method="post">
+                        <label>Текущий пароль <input name="currentPassword" type="password" autocomplete="current-password" maxlength="128" required></label>
+                        <label>Новый пароль <input name="newPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label>
+                        <label>Повторите новый пароль <input name="confirmation" type="password" autocomplete="new-password" maxlength="128" required></label>
+                        <button class="primary" type="submit">Сохранить пароль</button>
+                        <p id="password-status" class="feedback" role="status"></p>
+                    </form>
+                </details>
+            </section>
+
+            <section id="balance-panel" class="panel profile-panel balance-panel" aria-labelledby="balance-heading" hidden>
+                <div class="balance-heading">
+                    <h2 id="balance-heading">Тестовый баланс</h2>
+                    <p id="balance-amount" class="balance-amount">Загрузка…</p>
+                    <p id="balance-reserved" class="meta" hidden></p>
+                </div>
+                <form id="top-up-form" method="post" hidden>
+                    <label>Сумма пополнения (₽) <input name="amount" type="number" min="0.01" max="1000000" step="0.01" required></label>
+                    <button class="secondary" type="submit">Пополнить тестовый баланс</button>
+                </form>
+                <form id="withdraw-form" class="subsection" method="post" hidden>
+                    <label>Сумма вывода (₽) <input name="amount" type="number" min="0.01" max="1000000" step="0.01" required></label>
+                    <button class="secondary" type="submit">Вывести тестовые средства</button>
+                </form>
+                <p id="balance-status" class="feedback" role="status"></p>
+                <div class="subsection">
+                    <h3>Последние операции</h3>
+                    <p id="balance-empty" class="meta" hidden>Операций пока нет.</p>
+                    <ul id="balance-history" class="balance-history"></ul>
+                </div>
+            </section>
+        </div>
+    </main>
+</body>
+</html>

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Профиль исполнителя — Фриланс</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script src="/contractor.js" type="module"></script>
+</head>
+<body>
+    <header class="top">
+        <div class="shell top-inner">
+            <a class="brand" href="/">Фриланс</a>
+            <a class="top-link" href="/">К проектам</a>
+        </div>
+    </header>
+    <main class="shell auth-page">
+        <article class="panel profile-card">
+            <header class="contractor-heading">
+                <h1 id="profile-name">Профиль исполнителя</h1>
+                <p id="profile-rating" class="profile-rating" hidden></p>
+                <p id="profile-status" class="feedback" role="status">Загрузка…</p>
+            </header>
+            <section id="profile-about" hidden>
+                <h2>О себе</h2>
+                <p id="profile-bio" class="profile-bio"></p>
+            </section>
+            <section id="profile-skills" hidden>
+                <h2>Навыки</h2>
+                <ul class="profile-skills"></ul>
+            </section>
+            <section id="profile-portfolio" hidden>
+                <h2>Портфолио</h2>
+                <ul></ul>
+            </section>
+        </article>
+    </main>
+</body>
+</html>

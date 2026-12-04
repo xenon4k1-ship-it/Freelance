@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Новый проект — Фриланс</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script src="/project-create.js" type="module"></script>
+</head>
+<body>
+    <header class="top">
+        <div class="shell top-inner">
+            <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">Ф</span>Фриланс</a>
+            <a class="top-link" href="/">К проектам</a>
+        </div>
+    </header>
+    <main class="shell workspace create-page">
+        <div class="workspace-heading"><h1>Новый проект</h1></div>
+        <p id="page-status" class="feedback" role="status">Загрузка…</p>
+        <a id="login-prompt" class="profile-link" href="/login.html" hidden>Войти в аккаунт</a>
+        <div id="create-content" class="create-layout" hidden>
+            <form id="project-form" class="panel profile-panel" method="post">
+                <label>Название <input name="title" maxlength="200" required></label>
+                <label>Описание задания <textarea name="description" rows="5" maxlength="4000" required></textarea></label>
+                <div class="create-fields">
+                    <label>Категория <select name="categoryId" required></select></label>
+                    <label>Бюджет (₽) <input name="budget" type="number" min="0.01" max="9999999999.99" step="0.01" required></label>
+                </div>
+                <fieldset class="deadline-fields">
+                    <legend>Срок выполнения</legend>
+                    <div class="deadline-modes">
+                        <label><input name="deadlineMode" type="radio" value="days" checked> Через сколько дней</label>
+                        <label><input name="deadlineMode" type="radio" value="date"> Конкретная дата</label>
+                    </div>
+                    <label id="deadline-days">Дней с публикации <input name="deadlineDays" type="number" value="7" min="1" max="365" required></label>
+                    <label id="deadline-date" hidden>Дата окончания <input name="deadline" type="date" disabled></label>
+                </fieldset>
+                <button class="primary" type="submit" disabled>Опубликовать и зарезервировать бюджет</button>
+                <p id="publish-status" class="feedback" role="status"></p>
+            </form>
+            <aside class="panel profile-panel">
+                <h2>Оплата проекта</h2>
+                <dl class="facts">
+                    <div><dt>Доступно</dt><dd id="available-amount"></dd></div>
+                    <div><dt>К резервированию</dt><dd id="reserve-amount">—</dd></div>
+                </dl>
+                <p id="budget-warning" class="feedback error" aria-live="polite"></p>
+                <p class="meta">При публикации бюджет резервируется. После приёмки сумма перейдёт исполнителю, а при закрытии проекта вернётся вам.</p>
+                <a class="profile-link" href="/profile.html#balance-heading">Открыть баланс</a>
+            </aside>
+        </div>
+    </main>
+</body>
+</html>

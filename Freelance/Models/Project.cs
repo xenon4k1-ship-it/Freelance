@@ -10,6 +10,14 @@ public enum ProjectStatus
     Closed
 }
 
+public enum ProjectPaymentStatus
+{
+    Legacy,
+    Reserved,
+    Paid,
+    Refunded
+}
+
 public sealed class Project
 {
     public int Id { get; set; }
@@ -23,5 +31,8 @@ public sealed class Project
     public int? CandidateId { get; set; }
     public int? ContractorId { get; set; }
     public ProjectStatus Status { get; set; }
+    public ProjectPaymentStatus PaymentStatus { get; set; }
+    public Guid? PublicationRequestId { get; set; }
+    public int? Rating { get; set; }
     public ICollection<ProjectResponse> Responses { get; } = new List<ProjectResponse>();
 }
