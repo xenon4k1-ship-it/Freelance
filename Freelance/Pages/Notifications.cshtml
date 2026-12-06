@@ -1,0 +1,23 @@
+@page "/notifications"
+@model Inbox
+@{ ViewData["Title"] = "Уведомления"; }
+<main class="shell workspace profile-page">
+<div class="workspace-heading"><h1>Уведомления</h1><a class="profile-link" href="/">К проектам</a></div>
+<partial name="_Feedback" model="Model" />
+@if (Model.Account is null) { <a href="/login.html" class="profile-link">Войти в аккаунт</a> }
+@if (Model.Items.Any(item => item.ReadAt is null))
+{
+    <form method="post" asp-page-handler="Read"><button class="secondary">Отметить все прочитанными</button></form>
+}
+@if (Model.Account is not null && Model.Items.Count == 0) { <p class="meta">Пока нет уведомлений.</p> }
+<ul class="sent-responses">
+@foreach (var item in Model.Items)
+{
+    <li class="panel profile-panel">
+        <div class="section-heading"><h2>@Inbox.Label(item.Kind.ToString())</h2><time class="meta">@SitePage.Time(item.CreatedAt)</time></div>
+        <p><a class="profile-link" href="/project.html?id=@item.ProjectId">@item.ProjectTitle</a></p>
+        @if (item.ReadAt is null) { <form method="post" asp-page-handler="Read" asp-route-id="@item.Id"><button class="secondary">Отметить прочитанным</button></form> }
+    </li>
+}
+</ul>
+</main>

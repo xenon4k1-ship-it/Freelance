@@ -1,0 +1,4 @@
+@model SitePage
+@if (Model.Failure is not null) { <p class="feedback error" role="alert">@Model.Failure</p> }
+@if (Model.Notice is not null) { <p class="feedback" role="status">@Model.Notice</p> }
+<div asp-validation-summary="All" class="feedback error" role="alert"></div>

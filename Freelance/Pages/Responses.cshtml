@@ -1,0 +1,22 @@
+@page "/responses.html"
+@model SentResponses
+@{ ViewData["Title"] = "Мои отклики"; }
+<main class="shell workspace profile-page">
+<div class="workspace-heading"><h1>Мои отклики</h1><a href="/" class="profile-link">К проектам</a></div>
+<partial name="_Feedback" model="Model" />
+@if (Model.Account is null) { <a href="/login.html" class="profile-link">Войти в аккаунт</a> }
+@if (Model.IsMember && Model.Responses.Count == 0) { <p class="meta">У вас пока нет отправленных откликов.</p> }
+<ul class="sent-responses">
+@foreach (var response in Model.Responses)
+{
+    <li class="panel profile-panel">
+        <div class="section-heading"><h2>
+        @if (response.CanOpen) { <a class="profile-link" href="/project.html?id=@response.ProjectId">@response.ProjectTitle</a> }
+        else { @response.ProjectTitle }
+        </h2><span class="status" data-state="@response.Status">@SitePage.Label(response.Status)</span></div>
+        <p class="meta">Отправлен @SitePage.Time(response.SubmittedAt) · Предложенный срок @Model.Deadline(response.ProposedDeadline, response.SubmittedAt)</p>
+        <p class="response-comment">@response.Comment</p>
+    </li>
+}
+</ul>
+</main>

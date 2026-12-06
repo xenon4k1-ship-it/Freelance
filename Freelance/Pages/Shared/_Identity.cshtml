@@ -1,0 +1,38 @@
+@model IdentityPage
+<main class="shell auth-page">
+<section class="panel auth-panel"><h1>@Model.Title</h1>
+<partial name="_Feedback" model="Model" />
+<form method="post">
+    @if (Model.Screen == "/register.html")
+    {
+        <label>Имя <input name="name" maxlength="120" autocomplete="name" required value="@ViewContext.HttpContext.Request.FormValue("name")"></label>
+    }
+    @if (Model.Screen != "/reset-password.html")
+    {
+        <label>Email <input name="email" type="email" maxlength="254" autocomplete="username" required value="@ViewContext.HttpContext.Request.FormValue("email")"></label>
+    }
+    @if (Model.Screen != "/forgot-password.html")
+    {
+        <label>Пароль <input name="password" type="password" maxlength="128" autocomplete="@(Model.Screen == "/login.html" ? "current-password" : "new-password")" required></label>
+    }
+    @if (Model.Screen == "/reset-password.html")
+    {
+        <input type="hidden" name="token" data-reset-token value="@ViewContext.HttpContext.Request.FormValue("token")">
+        <label>Повторите пароль <input name="confirmation" type="password" autocomplete="new-password" maxlength="128" required></label>
+        <p data-reset-hint class="feedback" hidden>Откройте ссылку из письма или запросите новую.</p>
+    }
+    <button class="primary">@(Model.Screen switch { "/register.html" => "Создать аккаунт", "/forgot-password.html" => "Отправить ссылку", "/reset-password.html" => "Сохранить пароль", _ => "Войти" })</button>
+</form>
+<p class="auth-footer">
+@if (Model.Screen == "/login.html")
+{
+    <a href="/register.html">Зарегистрироваться</a> <span> · </span> <a href="/forgot-password.html">Забыли пароль?</a>
+}
+else
+{
+    <a href="/login.html">Вернуться ко входу</a>
+    @if (Model.Screen == "/reset-password.html") { <span> · </span> <a href="/forgot-password.html">Запросить новую ссылку</a> }
+}
+</p>
+</section>
+</main>

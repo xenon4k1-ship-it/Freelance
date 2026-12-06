@@ -1,0 +1,20 @@
+@page "/contractor.html"
+@model PublicProfile
+@{ var profile = Model.Profile; ViewData["Title"] = profile?.Name ?? "Профиль исполнителя"; }
+<main class="shell auth-page">
+<article class="panel profile-card">
+    <header class="contractor-heading"><h1>@(profile?.Name ?? "Профиль исполнителя")</h1>
+    <partial name="_Feedback" model="Model" />
+    @if (profile is not null)
+    {
+        <p class="profile-rating">@(profile.RatingCount == 0 ? "Оценок пока нет." : $"Рейтинг {profile.Rating:0.##} из 5 · Оценок: {profile.RatingCount}")</p>
+    }
+    </header>
+    @if (profile is not null)
+    {
+        @if (!string.IsNullOrWhiteSpace(profile.Bio)) { <section><h2>О себе</h2><p class="profile-bio">@profile.Bio</p></section> }
+        @if (profile.Skills.Length > 0) { <section><h2>Навыки</h2><ul class="profile-skills">@foreach (var skill in profile.Skills) { <li>@skill</li> }</ul></section> }
+        @if (profile.PortfolioLinks.Any(PublicProfile.SafeLink)) { <section><h2>Портфолио</h2><ul>@foreach (var link in profile.PortfolioLinks.Where(PublicProfile.SafeLink)) { <li><a class="profile-link" href="@link" rel="noopener noreferrer" target="_blank">@link</a></li> }</ul></section> }
+    }
+</article>
+</main>

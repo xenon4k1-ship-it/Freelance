@@ -1,0 +1,57 @@
+@page "/reports"
+@model ReportsPage
+@{ ViewData["Title"] = Model.ProjectTitle is not null ? "Жалоба на проект" : Model.IsAdmin ? "Жалобы на проекты" : "Мои жалобы"; }
+<main class="shell workspace profile-page">
+    <div class="workspace-heading"><h1>@ViewData["Title"]</h1>
+        @if (Model.IsAdmin) { <a class="profile-link" href="/admin.html">К модерации проектов</a> }
+        else { <a class="profile-link" href="/">К проектам</a> }
+    </div>
+    <partial name="_Feedback" model="Model" />
+    @if (Model.ProjectTitle is not null)
+    {
+        <form class="panel profile-panel" method="post" asp-page-handler="Submit" asp-route-projectId="@Model.ProjectId">
+            <h2>@Model.ProjectTitle</h2>
+            <label>Причина жалобы <textarea name="reason" rows="5" maxlength="2000" required>@ViewContext.HttpContext.Request.FormValue("reason")</textarea></label>
+            <button class="primary">Отправить жалобу</button>
+            <a class="profile-link" href="/project.html?id=@Model.ProjectId">Вернуться к проекту</a>
+        </form>
+    }
+    else if (!Model.ProjectId.HasValue && Model.Account is not null)
+    {
+        @if (Model.IsAdmin)
+        {
+            <nav class="catalog-tabs" aria-label="Статус рассмотрения">
+                <a href="/reports" aria-current="@(!Model.History ? "page" : null)">На рассмотрении</a>
+                <a href="/reports?history=true" aria-current="@(Model.History ? "page" : null)">История решений</a>
+            </nav>
+        }
+        @if (Model.Items.Count == 0) { <p class="meta">Жалоб в этом списке пока нет.</p> }
+        <ul class="sent-responses">
+        @foreach (var item in Model.Items)
+        {
+            <li class="panel profile-panel">
+                <div class="section-heading">
+                    <h2>@if (Model.IsAdmin) { <a class="profile-link" href="/project.html?id=@item.ProjectId">@item.ProjectTitle</a> } else { @item.ProjectTitle }</h2>
+                    <span class="status">@ReportsPage.DecisionLabel(item.Decision)</span>
+                </div>
+                <p class="meta">@SitePage.Time(item.CreatedAt) · Проект @SitePage.Label(item.Status).ToLowerInvariant() @if (Model.IsAdmin) { <span> · Автор: @item.Reporter</span> }</p>
+                <p class="response-comment">@item.Reason</p>
+                @if (item.ReviewedAt is DateTime reviewedAt)
+                {
+                    <div class="subsection"><p class="meta">@SitePage.Time(reviewedAt) @if (Model.IsAdmin) { <span> · @item.Reviewer</span> }</p><p class="response-comment">@item.Note</p></div>
+                }
+                else if (Model.IsAdmin)
+                {
+                    <form class="subsection" method="post" asp-page-handler="Review">
+                        <input type="hidden" name="id" value="@item.Id">
+                        <label>Решение <select name="decision" required><option value="">Выберите</option><option value="Upheld">Подтвердить жалобу</option><option value="Dismissed">Отклонить жалобу</option></select></label>
+                        <label>Пояснение <textarea rows="3" name="note" maxlength="2000" required></textarea></label>
+                        <button class="secondary">Сохранить решение</button>
+                        <p class="meta">Если нужно закрыть проект, откройте его карточку.</p>
+                    </form>
+                }
+            </li>
+        }
+        </ul>
+    }
+</main>

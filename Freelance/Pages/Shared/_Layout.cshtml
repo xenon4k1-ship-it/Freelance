@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>@ViewData["Title"] — Фриланс</title>
+    <link rel="stylesheet" href="/styles.css" asp-append-version="true">
+</head>
+<body>
+<header class="top">
+    <div class="shell top-inner">
+        <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">Ф</span>Фриланс</a>
+        <nav class="top-actions" aria-label="Аккаунт">
+            @if (User.Identity?.IsAuthenticated == true)
+            {
+                <a class="top-link profile-nav" href="/profile.html">Мой профиль</a>
+                <a class="top-link profile-nav" href="/notifications">Уведомления@(Model is SitePage { UnreadNotifications: > 0 } page ? $" ({page.UnreadNotifications})" : "")</a>
+                @if (Model is SitePage { IsAdmin: true })
+                {
+                    <a class="top-link profile-nav" href="/admin.html">Модерация</a>
+                }
+            }
+            else
+            {
+                <a class="top-link" href="/login.html">Войти</a>
+                <a class="top-link" href="/register.html">Регистрация</a>
+            }
+        </nav>
+    </div>
+</header>
+@RenderBody()
+<script src="/ui.js" asp-append-version="true" defer></script>
+</body>
+</html>

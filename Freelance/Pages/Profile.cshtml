@@ -1,0 +1,90 @@
+@page "/profile.html"
+@model ProfilePage
+@{ var account = Model.Account; ViewData["Title"] = "Мой профиль"; }
+<main class="shell workspace profile-page">
+<div class="workspace-heading"><h1>Мой профиль</h1>
+@if (account is not null) { <form method="post" asp-page-handler="Logout"><button class="secondary">Выйти</button></form> }
+</div>
+<partial name="_Feedback" model="Model" />
+@if (account is null)
+{
+    <p><a class="profile-link" href="/login.html">Войти в аккаунт</a></p>
+}
+else
+{
+    <div class="profile-layout">
+        <section class="profile-panel">
+        <h2>Личные данные</h2>
+        @if (Model.IsMember) { <p><a class="profile-link" asp-page="/Reports">Мои жалобы</a></p> }
+        <dl class="facts"><div><dt>Email</dt><dd>@account.Email</dd></div><div><dt>Роль</dt><dd>@(Model.IsAdmin ? "Администратор" : "Участник")</dd></div></dl>
+        <form method="post" asp-page-handler="Profile">
+            <label>Имя <input name="name" maxlength="120" required value="@(ViewContext.HttpContext.Request.FormValue("name") ?? account.Name)"></label>
+            @if (Model.IsMember)
+            {
+                <div class="profile-fields">
+                    <h3>Карточка исполнителя</h3>
+                    <p class="meta">Имя, описание, навыки и ссылки видны в публичной карточке.</p>
+                    <label>О себе <textarea name="bio" maxlength="1000">@(ViewContext.HttpContext.Request.FormValue("bio") ?? account.Bio)</textarea></label>
+                    <label>Навыки через запятую <input name="skills" value="@(ViewContext.HttpContext.Request.FormValue("skills") ?? string.Join(", ", account.Skills))"></label>
+                    <label>Портфолио, по одной ссылке на строку <textarea name="links" rows="3">@(ViewContext.HttpContext.Request.FormValue("links") ?? string.Join("\n", account.PortfolioLinks))</textarea></label>
+                </div>
+            }
+            <div class="profile-actions"><button class="primary">Сохранить профиль</button>
+            @if (Model.IsMember) { <a class="profile-link" href="/contractor.html?id=@account.Id">Открыть мою карточку</a> }
+            </div>
+        </form>
+        @if (Model.IsMember)
+        {
+            <form method="post" asp-page-handler="Preferences" class="subsection">
+                <label class="date-field">Отображение сроков
+                    <select name="mode"><option value="date" selected="@(!Model.ShowDays)">Конкретная дата</option><option value="days" selected="@Model.ShowDays">Количество дней</option></select>
+                </label><p class="meta">Настройка сохраняется для аккаунта в этом браузере.</p><button class="secondary">Сохранить настройку</button>
+            </form>
+        }
+        <details id="password-panel" class="subsection" open="@(QueryStringHasPasswordError())">
+            <summary>Сменить пароль</summary>
+            <form method="post" asp-page-handler="Password" id="password-form">
+                <label>Текущий пароль <input type="password" name="currentPassword" autocomplete="current-password" required></label>
+                <label>Новый пароль <input type="password" name="newPassword" autocomplete="new-password" minlength="8" maxlength="128" required></label>
+                <label>Повторите пароль <input type="password" name="confirmation" autocomplete="new-password" required></label>
+                <button class="primary">Сохранить пароль</button>
+            </form>
+        </details>
+    </section>
+    @if (Model.Balance is { } balance)
+    {
+        <section class="profile-panel balance-panel" aria-labelledby="balance-heading">
+            <div class="balance-heading"><h2 id="balance-heading">Тестовый баланс</h2><p class="balance-amount">@SitePage.Money(balance.Amount)</p>
+            @if (balance.Reserved > 0) { <p class="meta">В резерве @SitePage.Money(balance.Reserved)</p> }
+            </div>
+            @if (balance.CanTopUp)
+            {
+                <form method="post" asp-page-handler="Balance">
+                    <input type="hidden" name="requestId" value="@Guid.NewGuid()"><label>Сумма пополнения (₽) <input name="amount" type="number" step="0.01" min="0.01" max="1000000" required></label><button class="secondary">Пополнить тестовый баланс</button>
+                </form>
+            }
+            @if (balance.CanWithdraw)
+            {
+                <form method="post" asp-page-handler="Balance" class="subsection">
+                    <input type="hidden" name="withdraw" value="true"><input type="hidden" name="requestId" value="@Guid.NewGuid()">
+                    <label>Сумма вывода (₽) <input type="number" name="amount" step="0.01" min="0.01" max="1000000" required></label><button class="secondary">Вывести тестовые средства</button>
+                </form>
+            }
+            <div class="subsection"><h3>Последние операции</h3>
+            @if (balance.RecentOperations.Count == 0) { <p class="meta">Операций пока нет.</p> }
+            <ul class="balance-history">
+            @foreach (var entry in balance.RecentOperations)
+            {
+                <li><div><p>@ProfilePage.Operation(entry.Kind)
+                @if (entry.ProjectId is int project) { <a class="profile-link" href="/project.html?id=@project">Проект №@project</a> }
+                </p><time>@SitePage.Time(entry.CreatedAt)</time></div><strong>@(entry.Amount > 0 ? "+" : "")@SitePage.Money(entry.Amount)</strong></li>
+            }
+            </ul></div>
+        </section>
+    }
+    </div>
+}
+</main>
+@functions {
+    bool QueryStringHasPasswordError() => ViewContext.HttpContext.Request.Query["handler"] == "Password" && ViewContext.HttpContext.Response.StatusCode >= 400;
+}

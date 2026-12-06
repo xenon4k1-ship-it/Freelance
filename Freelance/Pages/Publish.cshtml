@@ -1,0 +1,35 @@
+@page "/project-create.html"
+@model PublishPage
+@{ ViewData["Title"] = "Новый проект"; }
+<main class="shell workspace create-page">
+<div class="workspace-heading"><h1>Новый проект</h1><a class="profile-link" href="/">К проектам</a></div>
+<partial name="_Feedback" model="Model" />
+@if (Model.IsMember)
+{
+    <div class="create-layout">
+        <form method="post" class="panel profile-panel">
+            <input type="hidden" name="requestId" value="@Model.RequestId">
+            <label>Название <input name="title" maxlength="200" required value="@ViewContext.HttpContext.Request.FormValue("title")"></label>
+            <label>Описание задания <textarea name="description" rows="5" maxlength="4000" required>@ViewContext.HttpContext.Request.FormValue("description")</textarea></label>
+            <div class="create-fields">
+                <label>Категория <select name="categoryId" required>
+                @foreach (var category in Model.Categories) { <option value="@category.Id" selected="@(ViewContext.HttpContext.Request.FormValue("categoryId") == category.Id.ToString())">@category.Name</option> }
+                </select></label>
+                <label>Бюджет (₽) <input name="budget" type="number" min="0.01" max="9999999999.99" step="0.01" required value="@ViewContext.HttpContext.Request.FormValue("budget")"></label>
+            </div>
+            <partial name="_DeadlineInput" model='("Срок выполнения", "Дней с публикации")' />
+            <button class="primary" disabled="@(Model.Categories.Count == 0)">Опубликовать и зарезервировать бюджет</button>
+        </form>
+        <aside class="panel profile-panel">
+            <h2>Оплата проекта</h2><dl class="facts"><div><dt>Доступно</dt><dd>@SitePage.Money(Model.Balance?.Amount ?? 0)</dd></div></dl>
+            <p class="meta">При публикации бюджет резервируется. После приёмки сумма перейдёт исполнителю, а при закрытии проекта вернётся вам.</p>
+            <a class="profile-link" href="/profile.html#balance-heading">Открыть баланс</a>
+        </aside>
+    </div>
+}
+else
+{
+    <p>Публикация доступна участникам.</p>
+    @if (Model.Account is null) { <a href="/login.html" class="profile-link">Войти в аккаунт</a> }
+}
+</main>

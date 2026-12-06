@@ -1,0 +1,48 @@
+@model Catalog
+@{ var title = Model.Moderation ? "Модерация проектов" : Model.View == "customer" ? "Я заказчик" : Model.View == "contractor" ? "Я исполнитель" : "Открытые проекты"; }
+<main class="shell workspace catalog-page">
+<div class="workspace-heading">
+    <h1>@title</h1>
+    @if (Model.Moderation && Model.IsAdmin)
+    {
+        <a class="secondary button-link" asp-page="/Reports">Жалобы и история решений</a>
+    }
+    @if (Model.IsMember && !Model.Moderation)
+    {
+        <div class="workspace-actions"><a class="secondary button-link" href="/responses.html">Мои отклики</a><a class="primary button-link" href="/project-create.html">Новый проект</a></div>
+    }
+</div>
+<partial name="_Feedback" model="Model" />
+@if (Model.Failure is null)
+{
+    @if (Model.IsMember && !Model.Moderation)
+    {
+        <nav class="catalog-tabs" aria-label="Списки проектов"><a aria-current="@(Model.View is null ? "page" : null)" href="/">Открытые</a><a aria-current="@(Model.View == "customer" ? "page" : null)" href="/?view=customer">Я заказчик</a><a aria-current="@(Model.View == "contractor" ? "page" : null)" href="/?view=contractor">Я исполнитель</a></nav>
+    }
+    <section aria-label="@title">
+        <form class="catalog-header admin-filters" method="get">
+            @if (Model.View is not null) { <input type="hidden" name="view" value="@Model.View"> }
+            <label>Поиск <input name="search" type="search" value="@Model.Search"></label>
+            @if (Model.Moderation)
+            {
+                <label>Статус <select name="status"><option value="">Все статусы</option>
+                @foreach (var value in Enum.GetValues<ProjectStatus>()) { <option value="@value" selected="@(Model.Status == value)">@SitePage.Label(value)</option> }
+                </select></label>
+            }
+            <button type="submit" class="secondary">Найти</button>
+        </form>
+        @if (Model.Projects.Count == 0) { <p class="feedback catalog-message">Подходящих проектов нет.</p> }
+        <ul class="project-list">
+        @foreach (var project in Model.Projects)
+        {
+            <li><a class="catalog-row" href="/project.html?id=@project.Id&view=@Model.View">
+                <span class="catalog-project"><strong>@project.Title</strong><span class="meta">@Model.Categories.GetValueOrDefault(project.CategoryId)</span></span>
+                <span class="catalog-numbers"><strong>@SitePage.Money(project.Budget)</strong><span class="meta">@Model.Deadline(project.Deadline, project.PublishedAt)</span>
+                @if (Model.Moderation || Model.View is not null) { <span class="meta">@SitePage.Label(project.Status)</span> }
+                </span>
+            </a></li>
+        }
+        </ul>
+    </section>
+}
+</main>

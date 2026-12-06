@@ -14,8 +14,12 @@ public sealed class CreateProjectDto
     [Range(typeof(decimal), "0.01", "9999999999.99", ParseLimitsInInvariantCulture = true)]
     public decimal Budget { get; init; }
 
-    [Required]
     public DateOnly? Deadline { get; init; }
+
+    [Range(1, 365)]
+    public int? DeadlineDays { get; init; }
+
+    public Guid? RequestId { get; init; }
 
     [Range(1, int.MaxValue)]
     public int CategoryId { get; init; }
@@ -32,4 +36,6 @@ public sealed record ProjectDto(
     int CustomerId,
     ProjectStatus Status,
     int? CandidateId,
-    int? ContractorId);
+    int? ContractorId,
+    ProjectPaymentStatus PaymentStatus,
+    int? Rating);

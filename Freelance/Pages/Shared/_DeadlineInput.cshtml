@@ -1,0 +1,12 @@
+@model (string Legend, string DaysLabel)
+@{ var useDate = ViewContext.HttpContext.Request.FormValue("mode") == "date"; }
+<fieldset class="deadline-fields" data-deadline>
+    <legend>@Model.Legend</legend>
+    <div class="deadline-modes">
+        <label><input name="mode" type="radio" value="days" checked="@(!useDate)"> В днях</label>
+        <label><input name="mode" type="radio" value="date" checked="@useDate"> Конкретная дата</label>
+    </div>
+    <label data-mode="days">@Model.DaysLabel <input name="days" type="number" min="1" max="365" value="@(ViewContext.HttpContext.Request.FormValue("days") ?? "7")"></label>
+    <label data-mode="date">Дата окончания <input name="date" type="date" min="@DateTime.UtcNow.ToString("yyyy-MM-dd")" value="@ViewContext.HttpContext.Request.FormValue("date")"></label>
+</fieldset>
+

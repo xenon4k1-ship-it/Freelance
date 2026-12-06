@@ -1,0 +1,133 @@
+@page "/project.html"
+@model ProjectPage
+@{ var project = Model.Project; ViewData["Title"] = project?.Title ?? "Проект"; }
+<main class="shell workspace project-page">
+<nav class="workspace-heading"><a class="profile-link" href="@(Model.IsAdmin ? "/admin.html" : Model.View == "customer" ? "/?view=customer" : Model.View == "contractor" ? "/?view=contractor" : "/")">@(Model.IsAdmin ? "К модерации" : "К проектам")</a></nav>
+<partial name="_Feedback" model="Model" />
+@if (project is not null)
+{
+    <section class="details">
+    <article id="project-detail">
+        <header class="project-overview">
+            <div class="detail-heading"><h1>@project.Title</h1><span class="status" data-state="@project.Status">@SitePage.Label(project.Status)</span></div>
+            <dl id="project-facts" class="facts">
+                <div><dt>Категория</dt><dd>@Model.Category</dd></div><div class="project-budget"><dt>Бюджет</dt><dd>@SitePage.Money(project.Budget)</dd></div><div><dt>Срок</dt><dd>@Model.Deadline(project.Deadline, project.PublishedAt)</dd></div>
+                @if (project.ContractorId is int contractor)
+                {
+                    <div><dt>Исполнитель</dt><dd><a class="profile-link" href="/contractor.html?id=@contractor">@(Model.Responses.FirstOrDefault(r => r.ContractorId == contractor)?.ContractorName ?? (Model.Assigned ? Model.Account!.Name : "Профиль исполнителя"))</a></dd></div>
+                }
+                @if (project.Rating is int rating) { <div><dt>Оценка работы</dt><dd>@rating из 5</dd></div> }
+            </dl>
+            @if (Model.Owns || Model.Assigned || Model.IsAdmin)
+            {
+                <p class="payment-note">@(project.PaymentStatus switch { ProjectPaymentStatus.Reserved => "Бюджет зарезервирован до приёмки.", ProjectPaymentStatus.Paid => "Бюджет зачислен исполнителю.", ProjectPaymentStatus.Refunded => "Бюджет возвращён заказчику.", _ => "" })</p>
+            }
+        </header>
+        <section class="project-description"><h2>Задание</h2><p class="description">@project.Description</p></section>
+        @if (Model.IsMember && !Model.Owns && project.Status == ProjectStatus.Open)
+        {
+            <form method="post" class="subsection" asp-page-handler="Respond" asp-route-id="@project.Id" asp-route-view="@Model.View">
+                <h2>Откликнуться</h2>
+                <label>Комментарий <textarea name="comment" rows="3" maxlength="2000" required>@ViewContext.HttpContext.Request.FormValue("comment")</textarea></label>
+                <partial name="_DeadlineInput" model='("Предлагаемый срок", "Дней с отправки отклика")' />
+                <button class="primary">Отправить отклик</button>
+            </form>
+        }
+        @if (Model.Owns)
+        {
+            <section class="subsection"><h2>Отклики</h2>
+            @if (Model.Responses.Count == 0) { <p class="meta">Откликов пока нет.</p> }
+            <ul class="response-list">
+            @foreach (var response in Model.Responses)
+            {
+                <li><div class="response-heading"><a class="response-author" href="/contractor.html?id=@response.ContractorId">@response.ContractorName</a><span class="meta">@SitePage.Time(response.SubmittedAt)</span></div>
+                    <p class="meta">Предлагаемый срок @Model.Deadline(response.ProposedDeadline, response.SubmittedAt)</p><p class="response-comment">@response.Comment</p>
+                    @if (project.Status == ProjectStatus.Open)
+                    {
+                        <form method="post" asp-page-handler="Select" asp-route-id="@project.Id" asp-route-view="@Model.View">
+                            <input type="hidden" name="responseId" value="@response.Id"><button class="secondary">Выбрать исполнителя</button>
+                        </form>
+                    }
+                </li>
+            }
+            </ul></section>
+        }
+        @if (Model.Candidate && project.Status == ProjectStatus.AwaitingConfirmation)
+        {
+            <section class="subsection"><h2>Заказчик выбрал вас</h2><div class="action-buttons">
+                <form method="post" asp-page-handler="Confirm" asp-route-id="@project.Id" asp-route-view="@Model.View"><button class="primary">Подтвердить участие</button></form>
+                <form method="post" asp-page-handler="Decline" asp-route-id="@project.Id" asp-route-view="@Model.View"><button class="secondary">Отказаться</button></form>
+            </div></section>
+        }
+        @if (Model.Chat is not null)
+        {
+            <section class="subsection"><h2>Результаты работы</h2>
+                @if (Model.Submissions.Count == 0) { <p class="meta">Результатов пока нет.</p> }
+                <ul class="response-list">
+                @foreach (var result in Model.Submissions)
+                {
+                    <li><p class="meta">@SitePage.Time(result.SubmittedAt) · @(result.ReviewStatus switch { ReviewStatus.Pending => "На проверке", ReviewStatus.Accepted => "Принят", ReviewStatus.RevisionRequested => "Возвращён на доработку", _ => "Отменён" })</p>
+                    <p class="response-comment">@result.Result</p>
+                    @if (result.FileName is not null) { <a class="profile-link attachment-link" href="/api/projects/@project.Id/submissions/@result.Id/file">Скачать @result.FileName</a> }
+                    @if (result.ReviewComment is not null) { <p class="response-comment">Замечания: @result.ReviewComment</p> }</li>
+                }
+                </ul>
+            </section>
+        }
+        @if (Model.Assigned && project.Status == ProjectStatus.InProgress)
+        {
+            <form method="post" enctype="multipart/form-data" class="subsection" asp-page-handler="Submit" asp-route-id="@project.Id" asp-route-view="@Model.View">
+                <h2>Сдать работу</h2><label>Описание результата или ссылка <textarea name="result" rows="3" maxlength="4000">@ViewContext.HttpContext.Request.FormValue("result")</textarea></label>
+                <label>Файл результата (до 5 МБ) <input name="file" type="file"></label><button class="primary">Отправить на проверку</button>
+            </form>
+        }
+        @if (Model.Owns && project.Status == ProjectStatus.UnderReview)
+        {
+            <form method="post" class="subsection review-box" asp-page-handler="Review" asp-route-id="@project.Id" asp-route-view="@Model.View">
+                <h2>Приёмка работы</h2>
+                @if (project.PaymentStatus == ProjectPaymentStatus.Reserved) { <p class="meta">После приёмки исполнителю будет зачислено @SitePage.Money(project.Budget).</p> }
+                <label>Замечания <textarea name="comment" rows="3" maxlength="2000">@ViewContext.HttpContext.Request.FormValue("comment")</textarea></label>
+                <div class="action-buttons"><button class="primary" name="decision" value="accept" data-confirm="Принять работу и завершить проект?">Принять и завершить</button><button class="secondary" name="decision" value="revision">Вернуть на доработку</button></div>
+            </form>
+        }
+        @if (Model.Owns && project.Status == ProjectStatus.Completed && project.Rating is null && project.ContractorId.HasValue)
+        {
+            <form method="post" class="subsection" asp-page-handler="Rate" asp-route-id="@project.Id" asp-route-view="@Model.View">
+                <h2>Оценить исполнителя</h2><label class="rating-field">Оценка <select name="rating" required><option value="">Выберите</option>@for(var n = 5; n > 0; n--) { <option value="@n">@n</option> }</select></label>
+                <button class="secondary">Сохранить оценку</button>
+            </form>
+        }
+        @if ((Model.Owns && project.Status == ProjectStatus.Open) || (Model.IsAdmin && project.Status is not (ProjectStatus.Closed or ProjectStatus.Completed)))
+        {
+            <form method="post" class="subsection" asp-page-handler="Close" asp-route-id="@project.Id" asp-route-view="@Model.View"><button class="secondary" data-confirm="Закрыть проект?">Закрыть проект</button></form>
+        }
+        @if (Model.Chat is { } chat)
+        {
+            <section class="subsection conversation" id="conversation">
+                <div class="section-heading"><h2>Переписка по проекту</h2><a class="secondary button-link" href="/project.html?id=@project.Id&view=@Model.View#conversation">Обновить</a></div>
+                @if (chat.HasEarlier) { <a class="profile-link" href="/project.html?id=@project.Id&view=@Model.View&before=@(chat.Messages[0].Id)#conversation">Предыдущие сообщения</a> }
+                @if (chat.Messages.Count == 0) { <p class="meta">Сообщений пока нет.</p> }
+                <ol class="message-list" data-scroll-end>
+                    @foreach (var message in chat.Messages)
+                    {
+                        var own = message.SenderId == Model.Account!.Id;
+                        <li class="@(own ? "message-own" : "message-other")"><div class="response-heading"><strong>@(own ? "Вы" : message.SenderName)</strong><span class="meta">@SitePage.Time(message.SentAt)</span></div><p class="response-comment">@message.Text</p></li>
+                    }
+                </ol>
+                @if (project.Status is ProjectStatus.InProgress or ProjectStatus.UnderReview)
+                {
+                    <form method="post" asp-page-handler="Message" asp-route-id="@project.Id" asp-route-view="@Model.View">
+                        <label>Сообщение <textarea name="text" rows="2" maxlength="2000" required>@ViewContext.HttpContext.Request.FormValue("text")</textarea></label><button class="primary">Отправить сообщение</button>
+                    </form>
+                }
+            </section>
+        }
+        @if (Model.IsMember)
+        {
+            <footer class="subsection"><a class="profile-link" asp-page="/Reports" asp-route-projectId="@project.Id">Пожаловаться на проект</a></footer>
+        }
+    </article>
+    </section>
+}
+</main>
+

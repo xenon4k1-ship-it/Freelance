@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using System.Security.Claims;
 using Freelance.Data;
 using Freelance.Dtos;
 using Freelance.Models;
@@ -10,12 +11,12 @@ namespace Freelance.Controllers;
 
 [ApiController]
 [Route("api/projects")]
-public sealed partial class ProjectsController(FreelanceDbContext db, IWebHostEnvironment environment) : ControllerBase
+public sealed partial class ProjectsController(FreelanceDbContext db) : ControllerBase
 {
     private static readonly Expression<Func<Project, ProjectDto>> ToProjectDto = project =>
         new ProjectDto(project.Id, project.Title, project.Description, project.Budget, project.PublishedAt,
             project.Deadline, project.CategoryId, project.CustomerId, project.Status,
-            project.CandidateId, project.ContractorId);
+            project.CandidateId, project.ContractorId, project.PaymentStatus, project.Rating);
 
     private static readonly Func<Project, ProjectDto> MapProject = ToProjectDto.Compile();
 
@@ -24,27 +25,31 @@ public sealed partial class ProjectsController(FreelanceDbContext db, IWebHostEn
         await ListProjectsAsync(db.Projects.Where(project => project.Status == ProjectStatus.Open), cancellationToken);
 
     [HttpGet("mine")]
-    public async Task<ActionResult<List<ProjectDto>>> GetMyProjects(CancellationToken cancellationToken)
+    public async Task<ActionResult<List<ProjectDto>>> GetMyProjects(
+        [FromQuery] string? side, CancellationToken cancellationToken)
     {
-        var user = await GetDemoUserAsync(cancellationToken);
+        var user = await GetCurrentUserAsync(cancellationToken);
         if (user is null)
             return Unauthorized();
 
-        if (user.Role == UserRole.Customer)
-            return await ListProjectsAsync(db.Projects.Where(project => project.CustomerId == user.Id), cancellationToken);
-        if (user.Role == UserRole.Contractor)
+        if (user.Role != UserRole.Member)
+            return StatusCode(StatusCodes.Status403Forbidden);
+        if (side is not (null or "customer" or "contractor"))
         {
-            return await ListProjectsAsync(
-                db.Projects.Where(project => project.CandidateId == user.Id || project.ContractorId == user.Id),
-                cancellationToken);
+            ModelState.AddModelError(nameof(side), "Укажите customer или contractor.");
+            return ValidationProblem(ModelState);
         }
-        return StatusCode(StatusCodes.Status403Forbidden);
+
+        var projects = db.Projects.Where(project =>
+            (side != "contractor" && project.CustomerId == user.Id) ||
+            (side != "customer" && (project.CandidateId == user.Id || project.ContractorId == user.Id)));
+        return await ListProjectsAsync(projects, cancellationToken);
     }
 
     [HttpGet("moderation")]
     public async Task<ActionResult<List<ProjectDto>>> GetProjectsForModeration(CancellationToken cancellationToken)
     {
-        var user = await GetDemoUserAsync(cancellationToken);
+        var user = await GetCurrentUserAsync(cancellationToken);
         if (user is null)
             return Unauthorized();
         if (user.Role != UserRole.Administrator)
@@ -63,10 +68,10 @@ public sealed partial class ProjectsController(FreelanceDbContext db, IWebHostEn
         if (project.Status == ProjectStatus.Open)
             return project;
 
-        var user = await GetDemoUserAsync(cancellationToken);
+        var user = await GetCurrentUserAsync(cancellationToken);
         var canView = user is not null && (user.Role == UserRole.Administrator ||
-            (user.Role == UserRole.Customer && user.Id == project.CustomerId) ||
-            (user.Role == UserRole.Contractor && (user.Id == project.CandidateId || user.Id == project.ContractorId)));
+            (user.Role == UserRole.Member &&
+                (user.Id == project.CustomerId || user.Id == project.CandidateId || user.Id == project.ContractorId)));
         return canView ? project : NotFound();
     }
 
@@ -74,21 +79,50 @@ public sealed partial class ProjectsController(FreelanceDbContext db, IWebHostEn
     public async Task<ActionResult<ProjectDto>> CreateProject(
         CreateProjectDto request, CancellationToken cancellationToken)
     {
-        var user = await GetDemoUserAsync(cancellationToken);
+        var user = await GetCurrentUserAsync(cancellationToken);
         if (user is null)
             return Unauthorized();
-        if (user.Role != UserRole.Customer)
+        if (user.Role != UserRole.Member)
             return StatusCode(StatusCodes.Status403Forbidden);
 
-        var now = DateTime.UtcNow;
-        if (request.Deadline < DateOnly.FromDateTime(now))
-            ModelState.AddModelError(nameof(request.Deadline), "Срок проекта не может быть в прошлом.");
+        if (request.Deadline.HasValue == request.DeadlineDays.HasValue)
+            ModelState.AddModelError(nameof(request.Deadline), "Укажите дату или количество дней.");
+        if (request.RequestId == Guid.Empty)
+            ModelState.AddModelError(nameof(request.RequestId), "Укажите непустой идентификатор публикации.");
         if (decimal.Round(request.Budget, 2) != request.Budget)
             ModelState.AddModelError(nameof(request.Budget), "Допускается до двух знаков после запятой.");
+        if (!ModelState.IsValid)
+            return ValidationProblem(ModelState);
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await db.LockWalletAsync(user.Id, cancellationToken);
+        if (request.RequestId is Guid requestId)
+        {
+            var existing = await db.Projects.AsNoTracking().SingleOrDefaultAsync(
+                project => project.CustomerId == user.Id && project.PublicationRequestId == requestId, cancellationToken);
+            if (existing is not null)
+            {
+                var existingDeadline = request.Deadline ??
+                    DateOnly.FromDateTime(existing.PublishedAt).AddDays(request.DeadlineDays!.Value);
+                if (existing.Title != request.Title.Trim() || existing.Description != request.Description.Trim() ||
+                    existing.Budget != request.Budget || existing.CategoryId != request.CategoryId ||
+                    existing.Deadline != existingDeadline)
+                    return WorkflowConflict("Этот запрос публикации уже обработан с другими данными.");
+
+                return CreatedAtAction(nameof(GetProject), new { id = existing.Id }, MapProject(existing));
+            }
+        }
+
+        var now = DateTime.UtcNow;
+        var today = DateOnly.FromDateTime(now);
+        if (request.Deadline < today)
+            ModelState.AddModelError(nameof(request.Deadline), "Срок проекта не может быть в прошлом.");
         if (!await db.Categories.AnyAsync(category => category.Id == request.CategoryId, cancellationToken))
             ModelState.AddModelError(nameof(request.CategoryId), "Категория не найдена.");
         if (!ModelState.IsValid)
             return ValidationProblem(ModelState);
+        if (await db.GetAvailableBalanceAsync(user.Id, cancellationToken) < request.Budget)
+            return WorkflowConflict("Недостаточно средств. Пополните баланс, чтобы зарезервировать бюджет проекта.");
 
         var project = new Project
         {
@@ -96,13 +130,17 @@ public sealed partial class ProjectsController(FreelanceDbContext db, IWebHostEn
             Description = request.Description.Trim(),
             Budget = request.Budget,
             PublishedAt = now,
-            Deadline = request.Deadline!.Value,
+            Deadline = request.Deadline ?? today.AddDays(request.DeadlineDays!.Value),
             CategoryId = request.CategoryId,
             CustomerId = user.Id,
-            Status = ProjectStatus.Open
+            Status = ProjectStatus.Open,
+            PaymentStatus = ProjectPaymentStatus.Reserved,
+            PublicationRequestId = request.RequestId
         };
         db.Projects.Add(project);
+        AddProjectMovement(project, user.Id, BalanceMovementKind.Reservation, -project.Budget);
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         return CreatedAtAction(nameof(GetProject), new { id = project.Id }, MapProject(project));
     }
@@ -111,35 +149,40 @@ public sealed partial class ProjectsController(FreelanceDbContext db, IWebHostEn
     public async Task<ActionResult<ProjectResponseDto>> CreateResponse(
         int id, CreateProjectResponseDto request, CancellationToken cancellationToken)
     {
-        var user = await GetDemoUserAsync(cancellationToken);
+        var user = await GetCurrentUserAsync(cancellationToken);
         if (user is null)
             return Unauthorized();
-        if (user.Role != UserRole.Contractor)
+        if (user.Role != UserRole.Member)
             return StatusCode(StatusCodes.Status403Forbidden);
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var project = await db.LockProjectAsync(id, cancellationToken);
         if (project is null)
             return NotFound();
+        if (project.CustomerId == user.Id)
+            return Problem(statusCode: StatusCodes.Status403Forbidden, detail: "Нельзя откликнуться на свой проект.");
         if (project.Status != ProjectStatus.Open)
             return Problem(statusCode: StatusCodes.Status409Conflict, detail: "Проект закрыт для откликов.");
 
         var now = DateTime.UtcNow;
-        if (request.ProposedDeadline < DateOnly.FromDateTime(now))
-        {
+        var today = DateOnly.FromDateTime(now);
+        if (request.ProposedDeadline.HasValue == request.ProposedDeadlineDays.HasValue)
+            ModelState.AddModelError(nameof(request.ProposedDeadline), "Укажите дату или количество дней.");
+        if (request.ProposedDeadline < today)
             ModelState.AddModelError(nameof(request.ProposedDeadline), "Предлагаемый срок не может быть в прошлом.");
+        if (!ModelState.IsValid)
             return ValidationProblem(ModelState);
-        }
 
         var response = new ProjectResponse
         {
             ProjectId = id,
             ContractorId = user.Id,
             Comment = request.Comment.Trim(),
-            ProposedDeadline = request.ProposedDeadline!.Value,
+            ProposedDeadline = request.ProposedDeadline ?? today.AddDays(request.ProposedDeadlineDays!.Value),
             SubmittedAt = now
         };
         db.ProjectResponses.Add(response);
+        AddNotification(project.Id, project.CustomerId, NotificationKind.ResponseReceived);
         try
         {
             await db.SaveChangesAsync(cancellationToken);
@@ -155,14 +198,14 @@ public sealed partial class ProjectsController(FreelanceDbContext db, IWebHostEn
         }
 
         return StatusCode(StatusCodes.Status201Created, new ProjectResponseDto(
-            response.Id, response.ProjectId, response.ContractorId, response.Comment,
+            response.Id, response.ProjectId, response.ContractorId, user.Name, response.Comment,
             response.ProposedDeadline, response.SubmittedAt));
     }
 
     [HttpGet("{id:int}/responses")]
     public async Task<ActionResult<List<ProjectResponseDto>>> GetResponses(int id, CancellationToken cancellationToken)
     {
-        var user = await GetDemoUserAsync(cancellationToken);
+        var user = await GetCurrentUserAsync(cancellationToken);
         if (user is null)
             return Unauthorized();
 
@@ -170,14 +213,17 @@ public sealed partial class ProjectsController(FreelanceDbContext db, IWebHostEn
             .Select(project => (int?)project.CustomerId).SingleOrDefaultAsync(cancellationToken);
         if (customerId is null)
             return NotFound();
-        if (user.Role != UserRole.Customer || customerId != user.Id)
+        if (user.Role != UserRole.Member || customerId != user.Id)
             return StatusCode(StatusCodes.Status403Forbidden);
 
-        return await db.ProjectResponses.Where(response => response.ProjectId == id)
-            .OrderBy(response => response.SubmittedAt).ThenBy(response => response.Id)
-            .Select(response => new ProjectResponseDto(response.Id, response.ProjectId, response.ContractorId,
-                response.Comment, response.ProposedDeadline, response.SubmittedAt))
-            .ToListAsync(cancellationToken);
+        var responses =
+            from response in db.ProjectResponses
+            join contractor in db.Users on response.ContractorId equals contractor.Id
+            where response.ProjectId == id
+            orderby response.SubmittedAt, response.Id
+            select new ProjectResponseDto(response.Id, response.ProjectId, response.ContractorId, contractor.Name,
+                response.Comment, response.ProposedDeadline, response.SubmittedAt);
+        return await responses.ToListAsync(cancellationToken);
     }
 
     private static Task<List<ProjectDto>> ListProjectsAsync(
@@ -185,15 +231,12 @@ public sealed partial class ProjectsController(FreelanceDbContext db, IWebHostEn
         projects.OrderByDescending(project => project.PublishedAt).ThenByDescending(project => project.Id)
             .Select(ToProjectDto).ToListAsync(cancellationToken);
 
-    private async Task<User?> GetDemoUserAsync(CancellationToken cancellationToken)
+    private Task<User?> GetCurrentUserAsync(CancellationToken cancellationToken)
     {
-        if (!environment.IsDevelopment() ||
-            !Request.Headers.TryGetValue("X-Demo-User-Id", out var header) ||
-            header.Count != 1 || !int.TryParse(header[0], out var userId) || userId <= 0)
-        {
-            return null;
-        }
+        if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var accountId))
+            return Task.FromResult<User?>(null);
 
-        return await db.Users.AsNoTracking().SingleOrDefaultAsync(user => user.Id == userId, cancellationToken);
+        return db.Users.AsNoTracking().SingleOrDefaultAsync(
+            user => user.Id == accountId && user.PasswordHash != null, cancellationToken);
     }
 }
