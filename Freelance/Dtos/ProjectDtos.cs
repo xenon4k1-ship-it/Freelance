@@ -38,4 +38,8 @@ public sealed record ProjectDto(
     int? CandidateId,
     int? ContractorId,
     ProjectPaymentStatus PaymentStatus,
-    int? Rating);
+    int? Rating,
+    decimal PlatformCommission = 0)
+{
+    public decimal ContractorPayout => Budget - PlatformCommission;
+}

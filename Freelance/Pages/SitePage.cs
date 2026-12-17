@@ -81,7 +81,11 @@ public abstract class SitePage : PageModel
     public string Deadline(DateOnly value, DateTime start)
     {
         if (!ShowDays) return value.ToString("d MMM yyyy", Russian);
-        var days = value.DayNumber - DateOnly.FromDateTime(start).DayNumber;
+        return DayCount(value.DayNumber - DateOnly.FromDateTime(start).DayNumber);
+    }
+
+    protected static string DayCount(int days)
+    {
         var last = Math.Abs(days % 10);
         var teens = Math.Abs(days % 100) is >= 11 and <= 14;
         return $"{days} {(teens ? "дней" : last == 1 ? "день" : last is >= 2 and <= 4 ? "дня" : "дней")}";

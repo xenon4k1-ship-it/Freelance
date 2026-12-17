@@ -20,10 +20,16 @@ public enum ProjectPaymentStatus
 
 public sealed class Project
 {
+    public const int CommissionPercent = 10;
+
+    public static decimal CalculateCommission(decimal budget) =>
+        decimal.Round(budget * CommissionPercent / 100, 2, MidpointRounding.AwayFromZero);
+
     public int Id { get; set; }
     public required string Title { get; set; }
     public required string Description { get; set; }
     public decimal Budget { get; set; }
+    public decimal PlatformCommission { get; set; }
     public DateTime PublishedAt { get; set; }
     public DateOnly Deadline { get; set; }
     public int CategoryId { get; set; }

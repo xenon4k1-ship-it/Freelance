@@ -11,13 +11,32 @@
         <header class="project-overview">
             <div class="detail-heading"><h1>@project.Title</h1><span class="status" data-state="@project.Status">@SitePage.Label(project.Status)</span></div>
             <dl id="project-facts" class="facts">
-                <div><dt>Категория</dt><dd>@Model.Category</dd></div><div class="project-budget"><dt>Бюджет</dt><dd>@SitePage.Money(project.Budget)</dd></div><div><dt>Срок</dt><dd>@Model.Deadline(project.Deadline, project.PublishedAt)</dd></div>
+                <div><dt>Категория</dt><dd>@Model.Category</dd></div>
+                <div class="project-budget"><dt>Бюджет</dt><dd>@SitePage.Money(project.Budget)</dd></div>
+                <div>
+                    <dt>Срок</dt><dd>@Model.Deadline(project.Deadline, project.PublishedAt)</dd>
+                    @if (Model.DaysRemaining is int days)
+                    {
+                        <dd class="deadline-notice @(days <= 0 ? "deadline-notice-urgent" : "")">@ProjectPage.DeadlineNotice(days)</dd>
+                    }
+                </div>
                 @if (project.ContractorId is int contractor)
                 {
                     <div><dt>Исполнитель</dt><dd><a class="profile-link" href="/contractor.html?id=@contractor">@(Model.Responses.FirstOrDefault(r => r.ContractorId == contractor)?.ContractorName ?? (Model.Assigned ? Model.Account!.Name : "Профиль исполнителя"))</a></dd></div>
                 }
                 @if (project.Rating is int rating) { <div><dt>Оценка работы</dt><dd>@rating из 5</dd></div> }
             </dl>
+            @if (project.PlatformCommission > 0 && project.PaymentStatus is ProjectPaymentStatus.Reserved or ProjectPaymentStatus.Paid)
+            {
+                <dl class="project-payment">
+                    <div><dt>@(project.PaymentStatus == ProjectPaymentStatus.Paid ? "Выплачено исполнителю" : "Исполнителю после приёмки")</dt><dd>@SitePage.Money(project.ContractorPayout)</dd></div>
+                    <div><dt>Комиссия площадки</dt><dd>@SitePage.Money(project.PlatformCommission)</dd></div>
+                </dl>
+            }
+            @if (Model.NextStep is { } nextStep)
+            {
+                <div class="project-next-step"><strong>Следующий шаг</strong><p>@nextStep</p></div>
+            }
             @if (Model.Owns || Model.Assigned || Model.IsAdmin)
             {
                 <p class="payment-note">@(project.PaymentStatus switch { ProjectPaymentStatus.Reserved => "Бюджет зарезервирован до приёмки.", ProjectPaymentStatus.Paid => "Бюджет зачислен исполнителю.", ProjectPaymentStatus.Refunded => "Бюджет возвращён заказчику.", _ => "" })</p>
@@ -85,7 +104,7 @@
         {
             <form method="post" class="subsection review-box" asp-page-handler="Review" asp-route-id="@project.Id" asp-route-view="@Model.View">
                 <h2>Приёмка работы</h2>
-                @if (project.PaymentStatus == ProjectPaymentStatus.Reserved) { <p class="meta">После приёмки исполнителю будет зачислено @SitePage.Money(project.Budget).</p> }
+                @if (project.PaymentStatus == ProjectPaymentStatus.Reserved) { <p class="meta">После приёмки исполнителю будет зачислено @SitePage.Money(project.ContractorPayout).</p> }
                 <label>Замечания <textarea name="comment" rows="3" maxlength="2000">@ViewContext.HttpContext.Request.FormValue("comment")</textarea></label>
                 <div class="action-buttons"><button class="primary" name="decision" value="accept" data-confirm="Принять работу и завершить проект?">Принять и завершить</button><button class="secondary" name="decision" value="revision">Вернуть на доработку</button></div>
             </form>

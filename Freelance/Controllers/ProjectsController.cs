@@ -13,16 +13,24 @@ namespace Freelance.Controllers;
 [Route("api/projects")]
 public sealed partial class ProjectsController(FreelanceDbContext db) : ControllerBase
 {
-    private static readonly Expression<Func<Project, ProjectDto>> ToProjectDto = project =>
+    internal static readonly Expression<Func<Project, ProjectDto>> ToProjectDto = project =>
         new ProjectDto(project.Id, project.Title, project.Description, project.Budget, project.PublishedAt,
             project.Deadline, project.CategoryId, project.CustomerId, project.Status,
-            project.CandidateId, project.ContractorId, project.PaymentStatus, project.Rating);
+            project.CandidateId, project.ContractorId, project.PaymentStatus, project.Rating, project.PlatformCommission);
 
     private static readonly Func<Project, ProjectDto> MapProject = ToProjectDto.Compile();
 
     [HttpGet]
     public async Task<ActionResult<List<ProjectDto>>> GetProjects(CancellationToken cancellationToken) =>
-        await ListProjectsAsync(db.Projects.Where(project => project.Status == ProjectStatus.Open), cancellationToken);
+        await ListProjectsAsync(OpenProjects(db.Projects), cancellationToken);
+
+    internal static IQueryable<Project> OpenProjects(IQueryable<Project> projects) =>
+        projects.Where(project => project.Status == ProjectStatus.Open);
+
+    internal static IQueryable<Project> ParticipantProjects(IQueryable<Project> projects, int userId, string? side) =>
+        projects.Where(project =>
+            (side != "contractor" && project.CustomerId == userId) ||
+            (side != "customer" && (project.CandidateId == userId || project.ContractorId == userId)));
 
     [HttpGet("mine")]
     public async Task<ActionResult<List<ProjectDto>>> GetMyProjects(
@@ -40,10 +48,7 @@ public sealed partial class ProjectsController(FreelanceDbContext db) : Controll
             return ValidationProblem(ModelState);
         }
 
-        var projects = db.Projects.Where(project =>
-            (side != "contractor" && project.CustomerId == user.Id) ||
-            (side != "customer" && (project.CandidateId == user.Id || project.ContractorId == user.Id)));
-        return await ListProjectsAsync(projects, cancellationToken);
+        return await ListProjectsAsync(ParticipantProjects(db.Projects, user.Id, side), cancellationToken);
     }
 
     [HttpGet("moderation")]
@@ -129,6 +134,7 @@ public sealed partial class ProjectsController(FreelanceDbContext db) : Controll
             Title = request.Title.Trim(),
             Description = request.Description.Trim(),
             Budget = request.Budget,
+            PlatformCommission = Project.CalculateCommission(request.Budget),
             PublishedAt = now,
             Deadline = request.Deadline ?? today.AddDays(request.DeadlineDays!.Value),
             CategoryId = request.CategoryId,

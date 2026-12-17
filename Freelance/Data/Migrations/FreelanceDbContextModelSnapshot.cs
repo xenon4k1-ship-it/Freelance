@@ -159,6 +159,12 @@ namespace Freelance.Data.Migrations
                         .HasColumnType("character varying(16)")
                         .HasDefaultValue("Legacy");
 
+                    b.Property<decimal>("PlatformCommission")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasDefaultValue(0m);
+
                     b.Property<Guid?>("PublicationRequestId")
                         .HasColumnType("uuid");
 
@@ -191,6 +197,8 @@ namespace Freelance.Data.Migrations
 
                     b.ToTable("Projects", t =>
                         {
+                            t.HasCheckConstraint("CK_Projects_PlatformCommission", "\"PlatformCommission\" = 0 OR (\"PlatformCommission\" > 0 AND \"PlatformCommission\" < \"Budget\")");
+
                             t.HasCheckConstraint("CK_Projects_Rating", "\"Rating\" BETWEEN 1 AND 5 AND \"ContractorId\" IS NOT NULL AND \"Status\" = 'Completed' OR \"Rating\" IS NULL");
                         });
                 });

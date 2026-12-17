@@ -178,7 +178,8 @@ public sealed partial class ProjectsController
             project.Status = accepted ? ProjectStatus.Completed : ProjectStatus.InProgress;
             if (accepted && project.PaymentStatus == ProjectPaymentStatus.Reserved)
             {
-                AddProjectMovement(project, submission.ContractorId, BalanceMovementKind.Payout, project.Budget);
+                AddProjectMovement(project, submission.ContractorId, BalanceMovementKind.Payout,
+                    project.Budget - project.PlatformCommission);
                 project.PaymentStatus = ProjectPaymentStatus.Paid;
             }
             AddNotification(project.Id, submission.ContractorId,

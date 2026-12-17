@@ -1,48 +1,118 @@
 @model Catalog
-@{ var title = Model.Moderation ? "Модерация проектов" : Model.View == "customer" ? "Я заказчик" : Model.View == "contractor" ? "Я исполнитель" : "Открытые проекты"; }
+@{
+    var title = Model.Moderation ? "Модерация проектов" : Model.View == "customer" ? "Я заказчик" : Model.View == "contractor" ? "Я исполнитель" : "Открытые проекты";
+    var openCatalog = !Model.Moderation && Model.View is null;
+    var showNav = Model.IsMember && !Model.Moderation && Model.Failure is null;
+}
 <main class="shell workspace catalog-page">
-<div class="workspace-heading">
+<header class="catalog-heading @(openCatalog ? "catalog-hero" : "")">
+    <div class="catalog-intro">
     <h1>@title</h1>
     @if (Model.Moderation && Model.IsAdmin)
     {
         <a class="secondary button-link" asp-page="/Reports">Жалобы и история решений</a>
+        <p class="meta">Комиссия по завершённым проектам <strong>@SitePage.Money(Model.EarnedCommission)</strong></p>
     }
     @if (Model.IsMember && !Model.Moderation)
     {
-        <div class="workspace-actions"><a class="secondary button-link" href="/responses.html">Мои отклики</a><a class="primary button-link" href="/project-create.html">Новый проект</a></div>
+        <a class="primary button-link" href="/project-create.html">Новый проект</a>
     }
-</div>
+    </div>
+    @if (openCatalog)
+    {
+        <img class="catalog-photo" src="/workspace-desk.jpg" asp-append-version="true" alt="" width="960" height="480">
+    }
+</header>
 <partial name="_Feedback" model="Model" />
 @if (Model.Failure is null)
 {
-    @if (Model.IsMember && !Model.Moderation)
+    <div class="catalog-body @(showNav ? "catalog-with-nav" : "")">
+    @if (showNav)
     {
-        <nav class="catalog-tabs" aria-label="Списки проектов"><a aria-current="@(Model.View is null ? "page" : null)" href="/">Открытые</a><a aria-current="@(Model.View == "customer" ? "page" : null)" href="/?view=customer">Я заказчик</a><a aria-current="@(Model.View == "contractor" ? "page" : null)" href="/?view=contractor">Я исполнитель</a></nav>
+        <nav class="catalog-tabs" aria-label="Списки проектов">
+            <a aria-current="@(Model.View is null ? "page" : null)" href="/">Открытые</a>
+            <a aria-current="@(Model.View == "customer" ? "page" : null)" href="/?view=customer">Я заказчик</a>
+            <a aria-current="@(Model.View == "contractor" ? "page" : null)" href="/?view=contractor">Я исполнитель</a>
+            <a href="/responses.html">Мои отклики</a>
+        </nav>
     }
-    <section aria-label="@title">
-        <form class="catalog-header admin-filters" method="get">
+    <section class="catalog-results" aria-label="@title">
+        <form class="catalog-header" method="get">
             @if (Model.View is not null) { <input type="hidden" name="view" value="@Model.View"> }
-            <label>Поиск <input name="search" type="search" value="@Model.Search"></label>
+            <label class="catalog-search"><span class="visually-hidden">Поиск по названию или категории</span><input name="search" type="search" value="@Model.Search" placeholder="Название или категория"></label>
+            <label>Категория
+                <select name="categoryId">
+                    <option value="">Все категории</option>
+                    @foreach (var category in Model.Categories)
+                    {
+                        <option value="@category.Key" selected="@(Model.CategoryId == category.Key)">@category.Value</option>
+                    }
+                </select>
+            </label>
             @if (Model.Moderation)
             {
                 <label>Статус <select name="status"><option value="">Все статусы</option>
                 @foreach (var value in Enum.GetValues<ProjectStatus>()) { <option value="@value" selected="@(Model.Status == value)">@SitePage.Label(value)</option> }
                 </select></label>
             }
-            <button type="submit" class="secondary">Найти</button>
+            <label>Сортировка
+                <select name="sort">
+                    <option value="">Сначала новые</option>
+                    <option value="budget-desc" selected="@(Model.Sort == "budget-desc")">Бюджет по убыванию</option>
+                    <option value="budget-asc" selected="@(Model.Sort == "budget-asc")">Бюджет по возрастанию</option>
+                    <option value="deadline" selected="@(Model.Sort == "deadline")">Ближайший срок</option>
+                </select>
+            </label>
+            <div class="catalog-filter-actions">
+                <button type="submit" class="secondary">Найти</button>
+                @if (Model.HasFilters)
+                {
+                    <a class="profile-link" href="@(Model.Moderation ? "/admin.html" : Model.View is null ? "/" : "/?view=" + Model.View)">Сбросить</a>
+                }
+            </div>
         </form>
-        @if (Model.Projects.Count == 0) { <p class="feedback catalog-message">Подходящих проектов нет.</p> }
+        @if (Model.Projects.Count == 0)
+        {
+            <div class="catalog-empty"><h2>Подходящих проектов нет</h2>
+            </div>
+        }
         <ul class="project-list">
         @foreach (var project in Model.Projects)
         {
+            var category = Model.Categories.GetValueOrDefault(project.CategoryId);
+            var icon = category switch
+            {
+                "Веб-разработка" => "/assets/category-web.png",
+                "Дизайн" => "/assets/category-design.png",
+                "Тексты" => "/assets/category-writing.png",
+                _ => "/assets/category-project.png"
+            };
             <li><a class="catalog-row" href="/project.html?id=@project.Id&view=@Model.View">
-                <span class="catalog-project"><strong>@project.Title</strong><span class="meta">@Model.Categories.GetValueOrDefault(project.CategoryId)</span></span>
+                <span class="catalog-identity">
+                    <img src="@icon" alt="" width="44" height="44">
+                    <span class="catalog-project"><strong>@project.Title</strong><span class="meta">@category</span></span>
+                </span>
                 <span class="catalog-numbers"><strong>@SitePage.Money(project.Budget)</strong><span class="meta">@Model.Deadline(project.Deadline, project.PublishedAt)</span>
-                @if (Model.Moderation || Model.View is not null) { <span class="meta">@SitePage.Label(project.Status)</span> }
+                @if (Model.Moderation || Model.View is not null) { <span class="status" data-state="@project.Status">@SitePage.Label(project.Status)</span> }
                 </span>
             </a></li>
         }
         </ul>
+        @if (Model.PageCount > 1)
+        {
+            <nav class="catalog-pagination" aria-label="Страницы каталога">
+                @if (Model.CurrentPage > 1)
+                {
+                    <a class="secondary button-link" rel="prev" href="@Model.PageUrl(Model.CurrentPage - 1)">Назад</a>
+                }
+                <span class="meta">Страница @Model.CurrentPage из @Model.PageCount</span>
+                @if (Model.CurrentPage < Model.PageCount)
+                {
+                    <a class="secondary button-link" rel="next" href="@Model.PageUrl(Model.CurrentPage + 1)">Дальше</a>
+                }
+            </nav>
+        }
     </section>
+    </div>
 }
 </main>

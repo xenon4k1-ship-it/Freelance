@@ -20,6 +20,33 @@ public sealed class ProjectPage : SitePage
     public bool Assigned => IsMember && Project?.ContractorId == Account!.Id;
     public bool Candidate => IsMember && Project?.CandidateId == Account!.Id;
 
+    public int? DaysRemaining => Project is { Status: ProjectStatus.Open or ProjectStatus.AwaitingConfirmation or ProjectStatus.InProgress } project
+        ? project.Deadline.DayNumber - DateOnly.FromDateTime(DateTime.UtcNow).DayNumber
+        : null;
+
+    public static string DeadlineNotice(int days) => days switch
+    {
+        < 0 => "Срок истёк",
+        0 => "Срок сегодня",
+        _ => $"Осталось {DayCount(days)}"
+    };
+
+    public string? NextStep => Project?.Status switch
+    {
+        ProjectStatus.Open when Owns && Responses.Count > 0 => "Выберите исполнителя из откликов.",
+        ProjectStatus.Open when Owns => "Дождитесь откликов на проект.",
+        ProjectStatus.Open => "Проект принимает отклики.",
+        ProjectStatus.AwaitingConfirmation when Candidate => "Подтвердите участие или откажитесь от приглашения.",
+        ProjectStatus.AwaitingConfirmation => "Выбранный исполнитель должен подтвердить участие.",
+        ProjectStatus.InProgress when Assigned => "Отправьте результат работы на проверку.",
+        ProjectStatus.InProgress => "Исполнитель должен отправить результат на проверку.",
+        ProjectStatus.UnderReview when Owns => "Проверьте результат и примите работу или верните её на доработку.",
+        ProjectStatus.UnderReview => "Заказчик проверяет результат работы.",
+        ProjectStatus.Completed when Owns && Project.Rating is null && Project.ContractorId.HasValue =>
+            "Вы можете оценить работу исполнителя.",
+        _ => null
+    };
+
     private async Task Load(long? before = null)
     {
         await LoadAccount();

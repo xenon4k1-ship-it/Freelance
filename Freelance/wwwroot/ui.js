@@ -34,3 +34,25 @@ if (resetToken) {
 for (const list of document.querySelectorAll("[data-scroll-end]")) {
     list.scrollTop = list.scrollHeight;
 }
+
+const payment = document.querySelector("[data-commission-rate]");
+if (payment) {
+    const budget = document.querySelector("#project-budget");
+    const rate = Number(payment.dataset.commissionRate);
+    const money = new Intl.NumberFormat("ru-RU", { style: "currency", currency: "RUB" });
+    const budgetOutput = payment.querySelector("[data-payment-budget]");
+    const feeOutput = payment.querySelector("[data-payment-commission]");
+    const payoutOutput = payment.querySelector("[data-payment-payout]");
+
+    function showPayment() {
+        const valid = budget.value !== "" && budget.validity.valid;
+        const cents = Math.round(budget.valueAsNumber * 100);
+        const fee = Math.round(cents * rate / 100);
+        budgetOutput.value = valid ? money.format(cents / 100) : "—";
+        feeOutput.value = valid ? money.format(fee / 100) : "—";
+        payoutOutput.value = valid ? money.format((cents - fee) / 100) : "—";
+    }
+
+    budget.addEventListener("input", showPayment);
+    showPayment();
+}

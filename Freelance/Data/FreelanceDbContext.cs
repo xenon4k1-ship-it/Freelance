@@ -76,6 +76,9 @@ public sealed class FreelanceDbContext(DbContextOptions<FreelanceDbContext> opti
         projects.Property(project => project.Title).HasMaxLength(200);
         projects.Property(project => project.Description).HasMaxLength(4000);
         projects.Property(project => project.Budget).HasPrecision(12, 2);
+        projects.Property(project => project.PlatformCommission).HasPrecision(12, 2).HasDefaultValue(0m);
+        projects.ToTable(table => table.HasCheckConstraint("CK_Projects_PlatformCommission",
+            "\"PlatformCommission\" = 0 OR (\"PlatformCommission\" > 0 AND \"PlatformCommission\" < \"Budget\")"));
         projects.Property(project => project.Status).HasConversion<string>().HasMaxLength(32);
         projects.Property(project => project.PaymentStatus).HasConversion<string>().HasMaxLength(16)
             .HasDefaultValue(ProjectPaymentStatus.Legacy);
